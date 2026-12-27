@@ -1,0 +1,6 @@
+{
+  "name": "Omtecho Wedding Cards",
+  "description": "Make Your Moment Timeless. Interactive digital wedding invitation SaaS by Omtecho Studio featuring 10 original Tamil and Indian wedding templates, live editor, unique shareable URLs, RSVP management, and Razorpay checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

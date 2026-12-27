@@ -1,0 +1,35 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext.tsx';
+import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx';
+import { AuthPage } from './pages/AuthPage.tsx';
+import { CustomerDashboardPage } from './pages/CustomerDashboardPage.tsx';
+import { EditorPage } from './pages/EditorPage.tsx';
+import { HomePage } from './pages/HomePage.tsx';
+import { MarketplacePage } from './pages/MarketplacePage.tsx';
+import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { PricingPage } from './pages/PricingPage.tsx';
+import { PublicInvitationPage } from './pages/PublicInvitationPage.tsx';
+import { RsvpDashboardPage } from './pages/RsvpDashboardPage.tsx';
+import { TemplatePreviewPage } from './pages/TemplatePreviewPage.tsx';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/templates" element={<MarketplacePage />} />
+          <Route path="/templates/:slug" element={<TemplatePreviewPage />} />
+          <Route path="/pricing" element={<PricingPage />} />
+          <Route path="/auth" element={<AuthPage />} />
+          <Route path="/dashboard" element={<CustomerDashboardPage />} />
+          <Route path="/editor/:id" element={<EditorPage />} />
+          <Route path="/rsvp/:id" element={<RsvpDashboardPage />} />
+          <Route path="/invite/:slug" element={<PublicInvitationPage />} />
+          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

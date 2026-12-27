@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #171717;
+  --color-champagne: #d8b878;
+  --color-champagne-deep: #b8924b;
+  --color-ivory: #f8f4ec;
+  --color-ivory-soft: #fcfaf6;
+  --color-maroon: #702c38;
+  --color-maroon-deep: #521e28;
+  --color-rose-soft: #d9bfc0;
+  --color-emerald-heritage: #1d3c34;
+
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-tamil: "Noto Serif Tamil", "Cormorant Garamond", serif;
+  --font-cinzel: "Cinzel", "Cormorant Garamond", serif;
+  --font-playfair: "Playfair Display", "Cormorant Garamond", serif;
+  --font-lora: "Lora", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #f8f4ec;
+    color: #171717;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-tamil-script {
+  font-family: var(--font-tamil);
+}
+
+.font-cinzel-script {
+  font-family: var(--font-cinzel);
+}
+
+.font-playfair-script {
+  font-family: var(--font-playfair);
+}
+
+.font-lora-script {
+  font-family: var(--font-lora);
+}
+
+@keyframes shimmerGold {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes petalDrift {
+  0% {
+    transform: translateY(-10%) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateY(105vh) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@keyframes moteRise {
+  0% {
+    transform: translateY(0) translateX(0) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(-95vh) translateX(18px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.07) translate3d(-1.2%, -1%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lampFlicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleY(1.07) scaleX(0.95);
+    opacity: 0.92;
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lanternFloatUp {
+  0% {
+    transform: translateY(18px) translateX(0px) scale(0.94);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(-48vh) translateX(14px) scale(1);
+    opacity: 0.92;
+  }
+  88% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: translateY(-96vh) translateX(-10px) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes subtleSway {
+  0%, 100% {
+    transform: rotate(-1.5deg);
+  }
+  50% {
+    transform: rotate(1.5deg);
+  }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 5s ease-in-out infinite;
+}
+
+.animate-petal {
+  animation: petalDrift linear infinite;
+}
+
+.animate-mote-rise {
+  animation: moteRise linear infinite;
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 22s ease-in-out infinite;
+}
+
+.animate-lamp-flicker {
+  animation: lampFlicker 1.9s ease-in-out infinite;
+}
+
+.animate-vinyl-spin {
+  animation: spinSlow 9s linear infinite;
+}
+
+.animate-lantern-rise {
+  animation: lanternFloatUp linear infinite;
+}
+
+.animate-subtle-sway {
+  animation: subtleSway 4s ease-in-out infinite;
+}
+
+.gold-shimmer-text {
+  background: linear-gradient(90deg, #b8924b 0%, #e6cf9b 45%, #b8924b 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmerGold 7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-float-gentle,
+  .animate-petal,
+  .animate-mote-rise,
+  .animate-ken-burns,
+  .animate-lamp-flicker,
+  .animate-vinyl-spin,
+  .animate-lantern-rise,
+  .animate-subtle-sway,
+  .gold-shimmer-text {
+    animation: none !important;
+  }
+}
+
+/* Custom hairline scrollbars for editor panels */
+.omtecho-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.omtecho-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.omtecho-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(23, 23, 23, 0.16);
+  border-radius: 9999px;
+}
+
+/* Preserve natural tones on photographs when custom colour filters are applied */
+[data-omtecho-recolor="true"] img {
+  filter: var(--omtecho-img-counter, none);
+}
+
+/* Keep fixed opening gates sized to the viewport even inside filtered wrappers */
+[data-omtecho-recolor="true"] .fixed.inset-0 {
+  height: 100dvh;
+  bottom: auto;
+}
+
