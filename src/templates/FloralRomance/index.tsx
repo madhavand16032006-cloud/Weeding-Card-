@@ -1,22 +1,10 @@
 import { useState } from 'react';
-import { getLocaleStrings } from '../../config/i18n.ts';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, ExternalLink, Heart, RotateCcw, Share2 } from 'lucide-react';
 import { SafeImage } from '../../components/SafeImage.tsx';
-import {
-  formatReadableDate,
-  formatShortDate,
-  getBodyFontClass,
-  getHeadingFontClass,
-} from '../../utils/format.ts';
-import {
-  CountdownBlock,
-  MusicToggle,
-  RsvpBlock,
-  SafeReveal,
-  ShareStrip,
-  VenueMapLink,
-} from '../shared/InvitationSections.tsx';
-import { OpeningExperience } from '../shared/OpeningExperience.tsx';
-import { ScratchRevealCard } from '../shared/ScratchRevealCard.tsx';
+import { buildWhatsappShareUrl, formatReadableDate, formatShortDate, safeExternalHref } from '../../utils/format.ts';
+import { useCountdown } from '../shared/useCountdown.ts';
+import { useWeddingRsvp } from '../shared/useWeddingRsvp.ts';
 import type { TemplateRenderProps } from '../shared/types.ts';
 
 export default function FloralRomanceTemplate({
@@ -31,253 +19,333 @@ export default function FloralRomanceTemplate({
   onRsvpSubmitted,
 }: TemplateRenderProps) {
   const [opened, setOpened] = useState(skipOpening || mode === 'editor');
-  const t = getLocaleStrings(language);
-  const headingClass = getHeadingFontClass(theme.headingFont);
-  const bodyClass = getBodyFontClass(theme.bodyFont);
-  const accent = theme.accentColor;
-  const bg = theme.backgroundColor;
-  const textColor = theme.textColor;
+  const countdown = useCountdown(content.weddingDate);
+  const rsvp = useWeddingRsvp({
+    invitationSlug,
+    mode,
+    defaultEventIds: content.events.map((e) => e.id),
+    onRsvpSubmitted,
+  });
 
-  const ordered = [...content.sections]
-    .filter((s) => s.enabled)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const bg = theme.backgroundColor || '#FDF5F7';
+  const textColor = theme.textColor || '#422835';
+  const accent = theme.accentColor || '#B85A7C';
+  const lavender = '#8E74A8';
+  const floralArt = template.artworkUrl || '/src/assets/images/tpl_floral_romance_1798382660519.jpg';
+  const coupleArt = content.couplePhotoUrl || '/src/assets/images/couple_editorial_portrait_1798382660133.jpg';
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
 
-  const renderSection = (type: string) => {
-    switch (type) {
-      case 'hero':
-        return (
-          <section key="hero" className="relative flex min-h-[92vh] items-center justify-center overflow-hidden px-6 py-20">
-            {template.artworkUrl && (
-              <SafeImage
-                src={template.artworkUrl}
-                alt="Watercolor botanical roses background"
-                eager
-                className="animate-ken-burns pointer-events-none absolute inset-0 h-full w-full object-cover"
-                fallbackBg={bg}
-                fallbackAccent={accent}
-              />
-            )}
-            {/* Subtle drifting rose petals */}
-            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-              {[12, 28, 62, 78, 88].map((left, idx) => (
-                <span
-                  key={left}
-                  className="animate-petal absolute top-0 h-3 w-4 rounded-full bg-[#D9BFC0]/60"
-                  style={{
-                    left: `${left}%`,
-                    animationDuration: `${11 + idx * 2}s`,
-                    animationDelay: `${idx * 1.4}s`,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="relative z-10 max-w-lg text-center">
-              <p className="text-xs tracking-[0.26em] uppercase text-[#A86E74]">
-                {t.weddingOf}
-              </p>
-              <h1 className={`${headingClass} mt-6 text-5xl font-normal italic leading-tight sm:text-7xl`}>
-                {content.groomName}
-              </h1>
-              <p className={`${headingClass} my-2 text-2xl`} style={{ color: accent }}>
-                &
-              </p>
-              <h1 className={`${headingClass} text-5xl font-normal italic leading-tight sm:text-7xl`}>
-                {content.brideName}
-              </h1>
-              <div className="mx-auto my-7 h-px w-20" style={{ backgroundColor: accent }} />
-              <p className="text-sm font-medium tracking-wide">{formatReadableDate(content.weddingDate)}</p>
-              <p className="mt-1 text-sm opacity-70">{content.venueName}</p>
-            </div>
-          </section>
-        );
-      case 'message':
-        return (
-          <SafeReveal key="message" className="px-6 py-20 text-center">
-            <div className="mx-auto max-w-xl">
-              <p className={`${headingClass} text-3xl italic`} style={{ color: '#A86E74' }}>
-                {content.greetingHeading}
-              </p>
-              <p className="mt-5 text-base leading-relaxed opacity-80">{content.invitationMessage}</p>
-              <div className="mt-10">
-                <ScratchRevealCard
-                  groomName={content.groomName}
-                  brideName={content.brideName}
-                  weddingDate={content.weddingDate}
-                  weddingTime={content.weddingTime}
-                  accent="#A86E74"
-                  backgroundColor="#FFFFFF"
-                  textColor={textColor}
-                  headingFont={theme.headingFont}
-                  foilStyle="rose"
-                />
-              </div>
-            </div>
-          </SafeReveal>
-        );
-      case 'couple':
-        return (
-          <SafeReveal key="couple" className="px-6 py-16">
-            <div className="mx-auto max-w-4xl">
-              {content.couplePhotoUrl && (
-                <div className="mx-auto max-w-md overflow-hidden rounded-t-full bg-white p-3 shadow-sm">
-                  <SafeImage
-                    src={content.couplePhotoUrl}
-                    alt={`${content.groomName} and ${content.brideName}`}
-                    className="aspect-[4/5] w-full rounded-t-full object-cover"
-                    fallbackBg="#F4EAE4"
-                    fallbackAccent="#A86E74"
-                  />
-                </div>
-              )}
-              <div className="mx-auto mt-10 grid max-w-2xl gap-8 text-center sm:grid-cols-2">
-                <div>
-                  <p className="text-xs tracking-[0.2em] uppercase text-[#A86E74]">{t.sonOf}</p>
-                  <h3 className={`${headingClass} mt-1 text-3xl`}>{content.groomName}</h3>
-                  <p className="mt-1 text-sm opacity-70">{content.groomParents}</p>
-                </div>
-                <div>
-                  <p className="text-xs tracking-[0.2em] uppercase text-[#A86E74]">{t.daughterOf}</p>
-                  <h3 className={`${headingClass} mt-1 text-3xl`}>{content.brideName}</h3>
-                  <p className="mt-1 text-sm opacity-70">{content.brideParents}</p>
-                </div>
-              </div>
-            </div>
-          </SafeReveal>
-        );
-      case 'countdown':
-        return content.showCountdown ? (
-          <SafeReveal key="countdown" className="bg-[#F4EAE4]/70 px-6 py-16">
-            <CountdownBlock
-              weddingDate={content.weddingDate}
-              language={language}
-              accent="#A86E74"
-              textColor={textColor}
-              surfaceBorder="#D9BFC0"
-              headingClass={headingClass}
-            />
-          </SafeReveal>
-        ) : null;
-      case 'story':
-        return content.milestones.length > 0 ? (
-          <SafeReveal key="story" className="px-6 py-20">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className={`${headingClass} text-4xl italic text-[#A86E74]`}>{t.ourStoryHeading}</h2>
-              <div className="mt-10 space-y-8">
-                {content.milestones.map((m) => (
-                  <div key={m.id} className="border-b border-[#D9BFC0]/60 pb-6">
-                    <span className="tabular-nums text-xs tracking-[0.22em] text-[#A86E74]">{m.year}</span>
-                    <h4 className={`${headingClass} mt-1 text-2xl`}>{m.title}</h4>
-                    <p className="mt-2 text-sm opacity-75">{m.description}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </SafeReveal>
-        ) : null;
-      case 'events':
-        return (
-          <SafeReveal key="events" className="px-6 py-16">
-            <div className="mx-auto max-w-4xl">
-              <h2 className={`${headingClass} text-center text-4xl italic text-[#A86E74]`}>{t.scheduleHeading}</h2>
-              <div className="mt-10 grid gap-6 md:grid-cols-3">
-                {content.events.map((ev) => (
-                  <div key={ev.id} className="bg-white/85 p-7 text-center border border-[#D9BFC0]/60">
-                    <p className="tabular-nums text-xs tracking-[0.18em] uppercase text-[#A86E74]">
-                      {formatShortDate(ev.date)}
-                    </p>
-                    <h3 className={`${headingClass} mt-2 text-2xl`}>{ev.title}</h3>
-                    <p className="mt-2 text-xs font-medium">{ev.startTime}</p>
-                    <p className="mt-3 text-sm font-medium">{ev.venue}</p>
-                    <p className="mt-2 text-xs leading-relaxed opacity-70">{ev.description}</p>
-                    <VenueMapLink url={ev.mapsUrl} label={t.getDirections} accent="#A86E74" textColor={textColor} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </SafeReveal>
-        );
-      case 'gallery':
-        return content.photos.length > 0 ? (
-          <SafeReveal key="gallery" className="px-6 py-16">
-            <div className="mx-auto max-w-4xl grid gap-5 sm:grid-cols-2">
-              {content.photos.map((p) => (
-                <div key={p.id} className="bg-white p-2.5 border border-[#D9BFC0]/50">
-                  <SafeImage src={p.url} alt={p.altText} className="aspect-[4/3] w-full object-cover" />
-                </div>
-              ))}
-            </div>
-          </SafeReveal>
-        ) : null;
-      case 'venue':
-        return (
-          <SafeReveal key="venue" className="px-6 py-16 text-center">
-            <h2 className={`${headingClass} text-4xl italic text-[#A86E74]`}>{t.venueHeading}</h2>
-            <p className={`${headingClass} mt-4 text-2xl`}>{content.venueName}</p>
-            <p className="mt-2 text-sm opacity-75">{content.venueAddress}</p>
-            <VenueMapLink url={content.venueMapsUrl} label={t.getDirections} accent="#A86E74" textColor={textColor} />
-          </SafeReveal>
-        );
-      case 'rsvp':
-        return content.allowRsvp ? (
-          <SafeReveal key="rsvp" className="bg-[#F4EAE4]/60 px-6 py-20">
-            <div className="mx-auto max-w-2xl bg-white p-8 sm:p-12 border border-[#D9BFC0]/60">
-              <RsvpBlock
-                content={content}
-                language={language}
-                theme={{ ...theme, accentColor: '#A86E74' }}
-                invitationSlug={invitationSlug}
-                mode={mode}
-                headingClass={headingClass}
-                onRsvpSubmitted={onRsvpSubmitted}
-              />
-            </div>
-          </SafeReveal>
-        ) : null;
-      case 'wishes':
-        return publicWishes.length > 0 ? (
-          <SafeReveal key="wishes" className="px-6 py-16">
-            <div className="mx-auto max-w-3xl text-center">
-              <h2 className={`${headingClass} text-4xl italic text-[#A86E74]`}>{t.wishesHeading}</h2>
-              <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                {publicWishes.map((w) => (
-                  <div key={w.id} className="bg-white p-5 text-left border border-[#D9BFC0]/50">
-                    <p className="text-sm italic opacity-85">“{w.message}”</p>
-                    <p className="mt-3 text-xs font-medium text-[#A86E74]">— {w.guestName}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </SafeReveal>
-        ) : null;
-      default:
-        return null;
-    }
-  };
+  const d = new Date(`${content.weddingDate}T12:00:00`);
+  const month = Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-IN', { month: 'long' });
+  const day = Number.isNaN(d.getTime()) ? '' : d.getDate();
+  const year = Number.isNaN(d.getTime()) ? '' : d.getFullYear();
 
   return (
-    <div className={`relative min-h-screen w-full overflow-x-clip ${bodyClass}`} style={{ backgroundColor: bg, color: textColor }}>
-      {mode !== 'editor' && (
-        <OpeningExperience
-          isOpen={opened}
-          onOpen={() => setOpened(true)}
-          style="bloom"
-          monogram={content.monogram}
-          brideName={content.brideName}
-          groomName={content.groomName}
-          weddingDate={content.weddingDate}
-          language={language}
-          theme={{ ...theme, accentColor: '#A86E74' }}
-          artworkUrl={template.artworkUrl}
-          embedded={mode === 'preview'}
-        />
+    <div className="relative min-h-screen overflow-x-clip font-sans" style={{ backgroundColor: bg, color: textColor }}>
+      {/* 1. Heart-Shaped Blooming Floral Opening (inspired by vertical reference card) */}
+      <AnimatePresence>
+        {!opened && (
+          <motion.div
+            key="floral-bloom"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.45, delay: 0.5 } }}
+            className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden"
+            style={{ background: 'linear-gradient(160deg, #FBE4EC 0%, #EFE6F7 52%, #FDF5F7 100%)' }}
+          >
+            {/* Blooming concentric petals */}
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <motion.div
+                key={i}
+                initial={{ scale: 0.9, rotate: i * 60, opacity: 0.55 }}
+                animate={{ rotate: i * 60 + 8 }}
+                exit={{ scale: 2.1, rotate: i * 60 + 45, opacity: 0 }}
+                transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-none absolute h-56 w-56 rounded-full"
+                style={{
+                  background: i % 2 === 0 ? 'rgba(219,144,173,0.28)' : 'rgba(167,139,200,0.24)',
+                  transformOrigin: 'center',
+                  translateX: `${Math.cos((i * Math.PI) / 3) * 44}px`,
+                  translateY: `${Math.sin((i * Math.PI) / 3) * 44}px`,
+                }}
+              />
+            ))}
+
+            <motion.div
+              exit={{ scale: 1.08, opacity: 0 }}
+              transition={{ duration: 0.4 }}
+              className="relative z-10 flex flex-col items-center px-6 text-center"
+            >
+              <button
+                type="button"
+                onClick={() => setOpened(true)}
+                className="group relative flex h-44 w-44 cursor-pointer flex-col items-center justify-center rounded-full border-2 bg-white/85 shadow-[0_20px_60px_rgba(184,90,124,0.22)] backdrop-blur-sm transition-transform hover:scale-105"
+                style={{ borderColor: accent }}
+              >
+                <Heart className="h-7 w-7 mb-1.5 transition-transform group-hover:scale-110" style={{ color: accent, fill: `${accent}33` }} />
+                <span className="font-editorial text-2xl font-medium" style={{ color: accent }}>
+                  {content.monogram}
+                </span>
+                <span className="mt-1 text-[10px] tracking-[0.22em] uppercase" style={{ color: lavender }}>
+                  Tap to Bloom
+                </span>
+              </button>
+              <p className="mt-6 font-editorial text-3xl font-medium" style={{ color: textColor }}>
+                {content.groomName} &amp; {content.brideName}
+              </p>
+              <p className="mt-1 text-xs tracking-[0.2em] uppercase" style={{ color: lavender }}>
+                {formatShortDate(content.weddingDate)}
+              </p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Subtle top lavender-rose header */}
+      <div className="sticky top-0 z-30 flex items-center justify-between px-5 py-3 border-b backdrop-blur-sm" style={{ backgroundColor: `${bg}ee`, borderColor: `${accent}26` }}>
+        <span className="font-editorial text-lg italic" style={{ color: accent }}>
+          {content.groomName.split(' ')[0]} &amp; {content.brideName.split(' ')[0]}
+        </span>
+        <button
+          type="button"
+          onClick={() => setOpened(false)}
+          className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px]"
+          style={{ borderColor: `${accent}55`, color: accent }}
+        >
+          <RotateCcw className="h-3 w-3" />
+          Replay
+        </button>
+      </div>
+
+      {/* 2. Full-Height Mobile-First Floral Frame Hero */}
+      <section className="relative mx-auto max-w-[900px] px-5 pt-10 pb-12 text-center">
+        <div
+          className="overflow-hidden rounded-[36px] border-2 bg-white/75 p-4 shadow-[0_24px_70px_rgba(184,90,124,0.12)] sm:p-7"
+          style={{ borderColor: `${accent}55` }}
+        >
+          <div className="relative overflow-hidden rounded-[26px]">
+            <SafeImage src={floralArt} alt="Watercolour floral garden" className="aspect-[16/10] w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#3E1F2E]/70 via-transparent to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 p-6 text-white">
+              <p className="text-[11px] tracking-[0.24em] uppercase text-white/85">{content.blessingLine}</p>
+              <h1 className="font-editorial mt-1.5 text-4xl font-medium sm:text-6xl">
+                {content.groomName} <span className="italic">&amp;</span> {content.brideName}
+              </h1>
+            </div>
+          </div>
+
+          <p className="mx-auto mt-6 max-w-lg font-editorial text-xl italic leading-relaxed" style={{ color: textColor }}>
+            “{content.invitationMessage}”
+          </p>
+        </div>
+      </section>
+
+      {/* 3. Large Circular Save-the-Date Calendar Wheel */}
+      <section className="px-5 py-10 text-center">
+        <div
+          className="relative mx-auto flex h-64 w-64 flex-col items-center justify-center rounded-full border-2 border-dashed bg-white/85 shadow-[0_18px_50px_rgba(142,116,168,0.18)]"
+          style={{ borderColor: lavender }}
+        >
+          <span className="text-[10px] font-semibold tracking-[0.26em] uppercase" style={{ color: lavender }}>
+            Save The Date
+          </span>
+          <span className="font-editorial mt-1 text-2xl italic" style={{ color: accent }}>
+            {month}
+          </span>
+          <span className="font-editorial tabular-nums text-7xl font-medium leading-none" style={{ color: textColor }}>
+            {day}
+          </span>
+          <span className="mt-1 text-xs tracking-[0.22em]" style={{ color: lavender }}>
+            {year} · {content.weddingTime}
+          </span>
+          {content.showCountdown && (
+            <span className="mt-2 rounded-full px-3 py-0.5 text-[10px] font-medium text-white" style={{ backgroundColor: accent }}>
+              {countdown.days} days to go
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* 4. Overlapping Couple Story Photo Frames */}
+      <section className="mx-auto max-w-[920px] px-5 py-12 grid gap-8 md:grid-cols-12 md:items-center">
+        <div className="relative md:col-span-6 pb-8 pr-6">
+          <div className="overflow-hidden rounded-[24px] border-4 border-white shadow-xl">
+            <SafeImage src={coupleArt} alt="Couple portrait" className="aspect-[4/5] w-full object-cover" />
+          </div>
+          <div className="absolute right-0 bottom-0 w-36 overflow-hidden rounded-[18px] border-4 border-white shadow-lg">
+            <SafeImage src={floralArt} alt="Floral detail" className="aspect-square w-full object-cover" />
+          </div>
+        </div>
+        <div className="md:col-span-6 space-y-4">
+          <p className="text-xs font-medium tracking-[0.2em] uppercase" style={{ color: lavender }}>
+            Our Love Story
+          </p>
+          <h2 className="font-editorial text-4xl font-medium" style={{ color: accent }}>
+            Two hearts, one garden
+          </h2>
+          <p className="text-xs leading-relaxed opacity-80">
+            <strong>{content.groomName}</strong> — {content.groomParents}
+          </p>
+          <p className="text-xs leading-relaxed opacity-80">
+            <strong>{content.brideName}</strong> — {content.brideParents}
+          </p>
+          {content.milestones.length > 0 && (
+            <div className="space-y-2.5 pt-2">
+              {content.milestones.slice(0, 3).map((m) => (
+                <div key={m.id} className="rounded-2xl border bg-white/80 px-4 py-3" style={{ borderColor: `${lavender}33` }}>
+                  <p className="text-[11px] font-semibold" style={{ color: lavender }}>{m.year} · {m.title}</p>
+                  <p className="mt-0.5 text-xs opacity-75">{m.description}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 5. Pastel Floral Event Cards */}
+      <section className="py-12 px-5" style={{ background: 'linear-gradient(180deg, rgba(239,230,247,0.5) 0%, rgba(251,228,236,0.45) 100%)' }}>
+        <div className="mx-auto max-w-[960px]">
+          <h2 className="font-editorial text-center text-4xl font-medium" style={{ color: accent }}>
+            Garden Celebrations
+          </h2>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {content.events.map((ev) => (
+              <div
+                key={ev.id}
+                className="rounded-[26px] border bg-white/90 p-6 text-center shadow-sm"
+                style={{ borderColor: `${accent}33` }}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: lavender }}>
+                  {formatShortDate(ev.date)}
+                </p>
+                <h3 className="font-editorial mt-2 text-2xl font-medium" style={{ color: accent }}>
+                  {ev.title}
+                </h3>
+                <p className="mt-1 text-xs font-medium opacity-75">{ev.startTime}</p>
+                <p className="mt-3 text-xs leading-relaxed opacity-75">{ev.description}</p>
+                <p className="mt-3 border-t pt-3 text-xs font-semibold" style={{ borderColor: `${accent}22` }}>
+                  {ev.venue}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Venue & Floral RSVP */}
+      <section className="mx-auto max-w-[900px] px-5 py-12 grid gap-6 md:grid-cols-2">
+        <div className="flex flex-col justify-center rounded-[28px] border bg-white/85 p-7 text-center" style={{ borderColor: `${lavender}44` }}>
+          <Heart className="mx-auto h-5 w-5" style={{ color: accent }} />
+          <p className="mt-2 text-[10px] tracking-[0.22em] uppercase" style={{ color: lavender }}>Venue</p>
+          <h3 className="font-editorial mt-2 text-3xl font-medium">{content.venueName}</h3>
+          <p className="mt-2 text-xs leading-relaxed opacity-75">{content.venueAddress}</p>
+          <p className="mt-2 text-xs font-medium" style={{ color: accent }}>{formatReadableDate(content.weddingDate)}</p>
+          {safeExternalHref(content.venueMapsUrl) && (
+            <a
+              href={safeExternalHref(content.venueMapsUrl)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mx-auto mt-5 inline-flex items-center gap-1.5 rounded-full px-6 py-2.5 text-xs font-semibold text-white"
+              style={{ backgroundColor: accent }}
+            >
+              View Map <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
+        </div>
+
+        {content.allowRsvp && (
+          <div className="rounded-[28px] border bg-white/85 p-7" style={{ borderColor: `${accent}44` }}>
+            <h3 className="font-editorial text-center text-3xl font-medium" style={{ color: accent }}>
+              {language === 'ta' ? 'வருகையைத் தெரிவிக்கவும்' : 'RSVP With Love'}
+            </h3>
+            {rsvp.submitted ? (
+              <div className="py-8 text-center">
+                <Check className="mx-auto h-7 w-7" style={{ color: accent }} />
+                <p className="font-editorial mt-2 text-2xl">Thank you, {rsvp.guestName}!</p>
+              </div>
+            ) : (
+              <form onSubmit={rsvp.submit} className="mt-4 space-y-3">
+                <input
+                  required
+                  value={rsvp.guestName}
+                  onChange={(e) => rsvp.setGuestName(e.target.value)}
+                  placeholder="Your Name *"
+                  className="w-full rounded-full border px-4 py-2.5 text-sm text-[#422835]"
+                  style={{ borderColor: `${accent}44` }}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={rsvp.status}
+                    onChange={(e) => rsvp.setStatus(e.target.value as 'attending' | 'declined')}
+                    className="rounded-full border px-3 py-2 text-xs text-[#422835]"
+                    style={{ borderColor: `${accent}44` }}
+                  >
+                    <option value="attending">Joyfully Yes</option>
+                    <option value="declined">Sending Love</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    max={15}
+                    value={rsvp.guestCount}
+                    onChange={(e) => rsvp.setGuestCount(Number(e.target.value))}
+                    className="rounded-full border px-4 py-2 text-xs text-[#422835]"
+                    style={{ borderColor: `${accent}44` }}
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={rsvp.message}
+                  onChange={(e) => rsvp.setMessage(e.target.value)}
+                  placeholder="A sweet wish..."
+                  className="w-full rounded-2xl border px-4 py-2 text-sm text-[#422835]"
+                  style={{ borderColor: `${accent}44` }}
+                />
+                {rsvp.error && <p className="text-xs text-red-600">{rsvp.error}</p>}
+                <button
+                  type="submit"
+                  disabled={rsvp.submitting}
+                  className="w-full rounded-full py-2.5 text-xs font-semibold uppercase tracking-wider text-white"
+                  style={{ backgroundColor: accent }}
+                >
+                  {rsvp.submitting ? 'Sending...' : 'Send RSVP'}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </section>
+
+      {publicWishes.length > 0 && (
+        <section className="mx-auto max-w-[900px] px-5 pb-10 grid gap-3 sm:grid-cols-2">
+          {publicWishes.slice(0, 4).map((w) => (
+            <div key={w.id} className="rounded-2xl border bg-white/80 p-4" style={{ borderColor: `${lavender}33` }}>
+              <p className="font-editorial italic text-base">“{w.message}”</p>
+              <p className="mt-1 text-[11px] font-semibold" style={{ color: accent }}>— {w.guestName}</p>
+            </div>
+          ))}
+        </section>
       )}
-      {ordered.map((s) => renderSection(s.type))}
-      <footer className="px-6 py-12 text-center">
-        <p className={`${headingClass} text-2xl italic text-[#A86E74]`}>{content.hashtag || content.monogram}</p>
-        {mode !== 'editor' && <ShareStrip slug={invitationSlug} content={content} language={language} accent="#A86E74" textColor={textColor} />}
-        <p className="mt-8 text-xs opacity-50">{t.madeWith}</p>
+
+      {/* 7. Floral Closing Wreath */}
+      <footer className="py-12 text-center border-t" style={{ borderColor: `${accent}26`, background: 'linear-gradient(180deg, #FBE4EC 0%, #EFE6F7 100%)' }}>
+        <Heart className="mx-auto h-6 w-6" style={{ color: accent, fill: `${accent}44` }} />
+        <p className="font-editorial mt-3 text-3xl font-medium" style={{ color: textColor }}>
+          Thank You for Celebrating With Us
+        </p>
+        <p className="mt-1 text-xs tracking-[0.2em] uppercase" style={{ color: lavender }}>
+          {content.groomName} &amp; {content.brideName}
+        </p>
+        <a
+          href={buildWhatsappShareUrl(shareUrl, content.brideName, content.groomName, content.weddingDate)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-5 inline-flex items-center gap-1.5 rounded-full border bg-white/85 px-6 py-2 text-xs font-medium"
+          style={{ borderColor: accent, color: accent }}
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          Share Invitation
+        </a>
       </footer>
-      {mode === 'live' && <MusicToggle musicUrl={content.musicUrl} language={language} accent="#A86E74" bg="#FCF8F4" />}
     </div>
   );
 }

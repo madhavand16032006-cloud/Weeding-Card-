@@ -11,6 +11,29 @@ import type { InvitationContent, InvitationLanguage, TemplateConfig } from '../t
 import { isThemeModified } from '../utils/colorThemes.ts';
 import { formatINR } from '../utils/format.ts';
 
+const BESPOKE_OPENING_SLUGS = new Set<string>([
+  'thirumana-mangalyam',
+  'maharaja-royale',
+  'floral-romance',
+  'eternal-elegance',
+  'divine-blessings',
+  'chettinad-heritage',
+  'sacred-vows',
+  'noor-nikah',
+  'our-love-story',
+  'grand-celebration',
+  'madurai-gopuram',
+  'thanjavur-vimanam',
+  'teppakulam-lotus',
+  'rameswaram-corridor',
+  'kanchi-curtain',
+  'srirangam-prakaram',
+  'shore-sunrise',
+  'chidambaram-arch',
+  'palani-hilltop',
+  'deepam-gallery',
+]);
+
 function localizeDemoContent(base: InvitationContent, lang: InvitationLanguage): InvitationContent {
   if (lang !== 'ta') return base;
   return {
@@ -41,7 +64,10 @@ export function TemplatePreviewPage() {
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
   const [language, setLanguage] = useState<InvitationLanguage>('en');
   const [isOpened, setIsOpened] = useState(false);
+  const [replayKey, setReplayKey] = useState(0);
+  const [forceSkip, setForceSkip] = useState(false);
   const [autoReel, setAutoReel] = useState(false);
+  const hasBespokeOpening = BESPOKE_OPENING_SLUGS.has(template.slug);
   const colorMenuRef = useRef<HTMLDivElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
@@ -53,7 +79,7 @@ export function TemplatePreviewPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (!autoReel || !isOpened) return;
+    if (!autoReel || (!isOpened && !hasBespokeOpening)) return;
     let rafId = 0;
     const step = () => {
       const el = scrollRef.current;
@@ -90,6 +116,9 @@ export function TemplatePreviewPage() {
   useEffect(() => {
     if (!slug) return;
     setIsOpened(false);
+    setForceSkip(false);
+    setReplayKey((k) => k + 1);
+    setAutoReel(false);
     setCustomColors(null);
     setColorOpen(false);
     scrollRef.current?.scrollTo({ top: 0 });
@@ -120,7 +149,13 @@ export function TemplatePreviewPage() {
 
   const handleReplay = () => {
     scrollRef.current?.scrollTo({ top: 0 });
-    setIsOpened(false);
+    setAutoReel(false);
+    if (hasBespokeOpening) {
+      setForceSkip(false);
+      setReplayKey((k) => k + 1);
+    } else {
+      setIsOpened(false);
+    }
   };
 
   const handleUseTemplate = async () => {
@@ -251,7 +286,12 @@ export function TemplatePreviewPage() {
           <button
             type="button"
             onClick={() => {
-              if (!isOpened) setIsOpened(true);
+              if (hasBespokeOpening && !forceSkip) {
+                setForceSkip(true);
+                setReplayKey((k) => k + 1);
+              } else if (!isOpened) {
+                setIsOpened(true);
+              }
               setAutoReel((prev) => !prev);
             }}
             className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -268,13 +308,18 @@ export function TemplatePreviewPage() {
             type="button"
             onClick={() => {
               setAutoReel(false);
-              if (isOpened) handleReplay();
-              else setIsOpened(true);
+              if (hasBespokeOpening) {
+                handleReplay();
+              } else if (isOpened) {
+                handleReplay();
+              } else {
+                setIsOpened(true);
+              }
             }}
             className="inline-flex items-center gap-1.5 border border-[#171717]/15 bg-white px-3 py-1.5 text-xs font-medium text-[#171717] hover:border-[#171717]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            {isOpened ? 'Replay Seal' : 'Skip Seal'}
+            {hasBespokeOpening ? 'Replay Opening' : isOpened ? 'Replay Seal' : 'Skip Seal'}
           </button>
 
           <button
@@ -297,42 +342,46 @@ export function TemplatePreviewPage() {
       {/* Viewport-Locked Interactive Preview Stage */}
       <div className="flex flex-1 items-center justify-center overflow-hidden p-3 sm:p-6">
         <div
-          className={`relative h-full w-full overflow-hidden bg-white shadow-2xl transition-all duration-300 ${
+          className={`relative h-full w-full overflow-hidden bg-white shadow-2xl transition-all duration-300 [transform:translateZ(0)] ${
             viewport === 'mobile'
               ? 'max-w-[400px] rounded-[28px] border-[8px] border-[#171717]'
               : 'max-w-[1180px] border border-[#171717]/15'
           }`}
         >
-          {/* Opening Experience is mounted directly on the fixed-height frame so it ALWAYS centers perfectly */}
-          <OpeningExperience
-            isOpen={isOpened}
-            onOpen={() => setIsOpened(true)}
-            style={template.openingStyle}
-            monogram={content.monogram}
-            brideName={content.brideName}
-            groomName={content.groomName}
-            weddingDate={content.weddingDate}
-            language={language}
-            theme={theme}
-            artworkUrl={template.artworkUrl}
-            embedded
-          />
+          {/* Generic Opening Experience is used only for templates without a bespoke built-in opening */}
+          {!hasBespokeOpening && (
+            <OpeningExperience
+              isOpen={isOpened}
+              onOpen={() => setIsOpened(true)}
+              style={template.openingStyle}
+              monogram={content.monogram}
+              brideName={content.brideName}
+              groomName={content.groomName}
+              weddingDate={content.weddingDate}
+              language={language}
+              theme={theme}
+              artworkUrl={template.artworkUrl}
+              embedded
+            />
+          )}
 
           {/* Scrollable Template Content */}
           <div
             ref={scrollRef}
             onWheel={() => autoReel && setAutoReel(false)}
             onTouchStart={() => autoReel && setAutoReel(false)}
-            className={`h-full w-full omtecho-scroll ${isOpened ? 'overflow-y-auto' : 'overflow-hidden'}`}
+            className={`h-full w-full omtecho-scroll ${
+              hasBespokeOpening || isOpened ? 'overflow-y-auto' : 'overflow-hidden'
+            }`}
           >
             <TemplateRenderer
-              key={`${template.slug}-${language}`}
+              key={`${template.slug}-${language}-${replayKey}`}
               template={template}
               content={content}
               theme={theme}
               language={language}
               mode="preview"
-              skipOpening
+              skipOpening={hasBespokeOpening ? forceSkip : true}
               publicWishes={[
                 {
                   id: 'demo-w1',

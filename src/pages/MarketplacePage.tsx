@@ -165,7 +165,7 @@ export function MarketplacePage() {
                   onClick={() => setCategory(cat)}
                   className={`whitespace-nowrap shrink-0 border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? 'border-[#171717] bg-[#171717] text-[#F8F4EC]'
+                      ? 'border-[#702C38] bg-[#702C38] text-[#F8F4EC]'
                       : 'border-[#171717]/15 bg-white text-[#171717]/75 hover:border-[#171717]/40 hover:text-[#171717]'
                   }`}
                 >

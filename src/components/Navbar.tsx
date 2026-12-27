@@ -58,14 +58,14 @@ export function Navbar() {
           {user ? (
             <Link
               to="/templates"
-              className="hidden whitespace-nowrap shrink-0 bg-[#171717] px-5 py-2.5 text-[13px] font-medium text-[#F8F4EC] transition-colors hover:bg-[#702C38] md:inline-flex"
+              className="hidden whitespace-nowrap shrink-0 bg-[#702C38] px-5 py-2.5 text-[13px] font-medium text-[#F8F4EC] transition-colors hover:bg-[#521E28] md:inline-flex"
             >
               Create Invite
             </Link>
           ) : (
             <Link
               to="/auth"
-              className="hidden whitespace-nowrap shrink-0 bg-[#171717] px-5 py-2.5 text-[13px] font-medium text-[#F8F4EC] transition-colors hover:bg-[#702C38] md:inline-flex"
+              className="hidden whitespace-nowrap shrink-0 bg-[#702C38] px-5 py-2.5 text-[13px] font-medium text-[#F8F4EC] transition-colors hover:bg-[#521E28] md:inline-flex"
             >
               Sign In
             </Link>
@@ -98,7 +98,7 @@ export function Navbar() {
             <Link
               to={user ? '/templates' : '/auth'}
               onClick={() => setMobileOpen(false)}
-              className="mt-2 inline-flex justify-center bg-[#171717] px-5 py-3 text-[14px] font-medium text-[#F8F4EC]"
+              className="mt-2 inline-flex justify-center bg-[#702C38] px-5 py-3 text-[14px] font-medium text-[#F8F4EC] hover:bg-[#521E28]"
             >
               {user ? 'Create Invite' : 'Sign In'}
             </Link>

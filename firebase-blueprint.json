@@ -1,0 +1,343 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted administrator grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII customer studio account metadata keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "role", "status", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing the account email address for the owner and admins only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "updatedAt"]
+    },
+    "SlugReservation": {
+      "title": "SlugReservation",
+      "description": "Global unique wedding invitation URL slug reservation.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["draft", "published", "unpublished"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "ownerId", "invitationId", "status", "createdAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Customer wedding invitation record containing template, theme, content, and publish state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "templateSlug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "language": { "type": "string", "enum": ["en", "ta", "hi", "te", "kn", "ml"] },
+        "status": { "type": "string", "enum": ["draft", "published", "unpublished"] },
+        "isPaid": { "type": "boolean" },
+        "packageTier": { "type": "string", "enum": ["basic", "premium", "luxury", "custom"] },
+        "allowRsvp": { "type": "boolean" },
+        "content": { "type": "object" },
+        "theme": { "type": "object" },
+        "views": { "type": "integer" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "templateId",
+        "templateSlug",
+        "slug",
+        "language",
+        "status",
+        "isPaid",
+        "packageTier",
+        "allowRsvp",
+        "content",
+        "theme",
+        "views",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Rsvp": {
+      "title": "Rsvp",
+      "description": "Guest RSVP response and optional blessing wish under a published wedding invitation (contains guest PII).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationSlug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "attendanceStatus": { "type": "string", "enum": ["attending", "declined", "pending"] },
+        "guestCount": { "type": "integer" },
+        "eventResponses": { "type": "object" },
+        "dietaryPreferences": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 800 },
+        "wishApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "invitationId",
+        "invitationSlug",
+        "guestName",
+        "attendanceStatus",
+        "guestCount",
+        "eventResponses",
+        "wishApproved",
+        "createdAt"
+      ]
+    },
+    "PublicWish": {
+      "title": "PublicWish",
+      "description": "PII-free approved wedding blessing displayed on the public invitation page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "invitationId", "guestName", "message", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer package order record associated with a wedding invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitationSlug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "templateSlug": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "packageTier": { "type": "string", "enum": ["basic", "premium", "luxury", "custom"] },
+        "amount": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "paymentStatus": { "type": "string", "enum": ["created", "paid", "failed", "refunded"] },
+        "paymentMode": { "type": "string", "enum": ["razorpay", "test"] },
+        "gatewayOrderId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gatewayPaymentId": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "userId",
+        "invitationId",
+        "invitationSlug",
+        "templateSlug",
+        "packageTier",
+        "amount",
+        "currency",
+        "paymentStatus",
+        "paymentMode",
+        "gatewayOrderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomEnquiry": {
+      "title": "CustomEnquiry",
+      "description": "Bespoke custom wedding card and website enquiry (admin-read only for PII protection).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 180 },
+        "weddingDate": { "type": "string", "maxLength": 40 },
+        "serviceType": {
+          "type": "string",
+          "enum": ["Custom Wedding Card", "Full Wedding Website", "Card + Website Suite"]
+        },
+        "language": { "type": "string", "enum": ["en", "ta", "hi", "te", "kn", "ml"] },
+        "preferredTheme": { "type": "string", "maxLength": 100 },
+        "budgetRange": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "contacted", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceCode",
+        "name",
+        "phone",
+        "serviceType",
+        "language",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "Public customer star rating and testimonial review (PII-free).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 60 },
+        "eventType": { "type": "string", "maxLength": 60 },
+        "templateName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "rating", "comment", "createdAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Customer product feedback and suggestions (admin-read only for PII protection).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 180 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "New Feature Idea",
+            "Template Design",
+            "Colour & Motion",
+            "Bug Report",
+            "General Feedback"
+          ]
+        },
+        "pageOrTemplate": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceCode",
+        "category",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Global homepage announcements, FAQs, and studio testimonials.",
+      "type": "object",
+      "properties": {
+        "heroTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "heroSubtitle": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "heroAnnouncement": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "testimonials": { "type": "array" },
+        "faqs": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heroTitle", "heroSubtitle", "heroAnnouncement", "testimonials", "faqs", "updatedAt"]
+    },
+    "TemplateOverride": {
+      "title": "TemplateOverride",
+      "description": "Admin-managed template configuration override layered onto the static catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "price": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "price", "isActive", "isFeatured", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted administrator lookup documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Authenticated customer profile metadata (non-PII; owner/admin readable)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection storing customer email (owner/admin readable only)."
+    },
+    "/slugs/{slug}": {
+      "schema": { "$ref": "#/entities/SlugReservation" },
+      "description": "Global unique URL slug reservation registry."
+    },
+    "/invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/Invitation" },
+      "description": "Wedding invitation records (owner full access; published invitations readable publicly)."
+    },
+    "/invitations/{invitationId}/rsvps/{rsvpId}": {
+      "schema": { "$ref": "#/entities/Rsvp" },
+      "description": "Guest RSVP records (public create on published invitations with allowRsvp=true; owner/admin read)."
+    },
+    "/invitations/{invitationId}/publicWishes/{wishId}": {
+      "schema": { "$ref": "#/entities/PublicWish" },
+      "description": "PII-free approved wedding blessing messages visible on public invitations."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer package orders (owner read/create pending; admin update)."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/CustomEnquiry" },
+      "description": "Custom wedding card & website enquiries (public create; admin read/update/delete)."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "Public family ratings & reviews (public create/read; admin delete)."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Customer feedback & suggestions (public create; admin read/update/delete)."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public studio announcements, FAQs, and testimonials (admin write)."
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/TemplateOverride" },
+      "description": "Admin template catalog overrides (public read; admin write)."
+    }
+  }
+}

@@ -124,82 +124,79 @@ export function CustomEnquirySection() {
   return (
     <section
       id="custom-enquiry"
-      className="relative overflow-hidden border-t border-[#D8B878]/30 bg-[#171514] py-24 text-[#F8F4EC]"
+      className="relative overflow-hidden border-t border-[#D8B878]/45 bg-[#5E1F2B] py-14 text-[#F8F4EC]"
     >
       {/* Subtle architectural hairline accents */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#D8B878]/60 to-transparent" />
-      <div className="pointer-events-none absolute -right-24 top-16 h-80 w-80 rounded-full bg-[#702C38]/20 blur-3xl" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#D8B878]/80 to-transparent" />
+      <div className="pointer-events-none absolute -right-24 top-12 h-64 w-64 rounded-full bg-[#D8B878]/15 blur-3xl" />
 
       <div className="relative mx-auto max-w-[1280px] px-6 lg:px-10">
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-start">
+        <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
           {/* Left Editorial Pitch Column */}
           <div className="lg:col-span-5">
             <p className="inline-flex items-center gap-2 text-xs font-medium tracking-[0.22em] uppercase text-[#D8B878]">
               <Sparkles className="h-3.5 w-3.5" />
               Bespoke Commission Studio
             </p>
-            <h2 className="font-editorial mt-4 text-[clamp(2.3rem,3.8vw,3.4rem)] font-medium leading-[1.08] text-[#FCFAF6]">
+            <h2 className="font-editorial mt-3 text-[clamp(2rem,3.4vw,3rem)] font-medium leading-[1.08] text-[#FCFAF6]">
               Want a fully customised wedding card &amp; website?
             </h2>
-            <p className="mt-5 text-[15px] leading-relaxed text-[#F8F4EC]/75">
-              Beyond our 50 ready suites, Omtecho Studio designs one-of-a-kind wedding invitations
-              and complete wedding websites built exclusively around your story, temple or venue,
-              family traditions, and colour palette.
+            <p className="mt-3 text-sm leading-relaxed text-[#F8F4EC]/75">
+              One-of-a-kind wedding invitations and complete wedding websites built exclusively
+              around your story, venue, traditions, and colour palette.
             </p>
 
             {/* What's crafted uniquely */}
-            <div className="mt-8 space-y-4 border-t border-[#D8B878]/25 pt-7">
+            <div className="mt-5 space-y-2.5 border-t border-[#D8B878]/25 pt-4">
               {[
                 {
                   num: '01',
                   title: 'Exclusive artwork & custom colours',
-                  desc: 'Original temple doors, family crest monograms, and sarees/decor-matched colour themes made only for your wedding.',
+                  desc: 'Temple doors, crests, and decor-matched themes made only for your wedding.',
                 },
                 {
                   num: '02',
                   title: 'Full interactive wedding website',
-                  desc: 'Opening reveal animation, love story timeline, multi-event schedule, maps, photo gallery, countdown, and live guest RSVP.',
+                  desc: 'Opening animation, multi-event schedule, gallery, maps & live RSVP.',
                 },
                 {
                   num: '03',
-                  title: 'Direct remote design collaboration',
-                  desc: 'Fast previews, Tamil, English & 4 more Indian scripts, unlimited small text tweaks before your launch date.',
+                  title: 'Direct remote collaboration',
+                  desc: 'Fast previews in Tamil, English & 4 more Indian scripts.',
                 },
               ].map((item) => (
-                <div key={item.num} className="flex gap-4">
-                  <span className="font-editorial text-xl font-medium text-[#D8B878] tabular-nums">
+                <div key={item.num} className="flex gap-3">
+                  <span className="font-editorial text-lg font-medium text-[#D8B878] tabular-nums">
                     {item.num}
                   </span>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#FCFAF6]">{item.title}</h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[#F8F4EC]/65">{item.desc}</p>
+                    <h3 className="text-xs font-semibold text-[#FCFAF6]">{item.title}</h3>
+                    <p className="text-[11px] leading-snug text-[#F8F4EC]/62">{item.desc}</p>
                   </div>
                 </div>
               ))}
             </div>
 
             {/* Direct studio contact card */}
-            <div className="mt-9 border border-[#D8B878]/30 bg-white/[0.04] p-5">
-              <p className="text-[11px] font-medium tracking-[0.18em] uppercase text-[#D8B878]">
-                Direct Studio Desk · Remote
-              </p>
-              <a
-                href={`mailto:${STUDIO_EMAIL}`}
-                className="mt-2 inline-flex items-center gap-2 text-sm font-medium text-[#FCFAF6] hover:text-[#D8B878] transition-colors"
-              >
-                <Mail className="h-4 w-4 text-[#D8B878]" />
-                {STUDIO_EMAIL}
-              </a>
-              <p className="mt-1.5 text-xs text-[#F8F4EC]/60">
-                Send your enquiry here and our studio will reply with design ideas, a custom quote,
-                and timeline.
-              </p>
+            <div className="mt-5 border border-[#D8B878]/30 bg-white/[0.04] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-medium tracking-[0.16em] uppercase text-[#D8B878]">
+                  Remote Studio Desk
+                </span>
+                <a
+                  href={`mailto:${STUDIO_EMAIL}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FCFAF6] hover:text-[#D8B878] transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[#D8B878]" />
+                  {STUDIO_EMAIL}
+                </a>
+              </div>
             </div>
           </div>
 
           {/* Right Interactive Enquiry Sheet */}
           <div className="lg:col-span-7">
-            <div className="border border-[#D8B878]/40 bg-[#F8F4EC] p-6 text-[#171717] shadow-2xl sm:p-9">
+            <div className="border border-[#D8B878]/40 bg-[#F8F4EC] p-5 text-[#171717] shadow-2xl sm:p-6">
               {submitted ? (
                 <div className="py-8 text-center">
                   <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#702C38] text-[#F8F4EC]">
@@ -241,7 +238,7 @@ export function CustomEnquirySection() {
                   <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                     <a
                       href={buildMailtoHref(submitted)}
-                      className="inline-flex items-center gap-2 bg-[#171717] px-6 py-3 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#702C38]"
+                      className="inline-flex items-center gap-2 bg-[#702C38] px-6 py-3 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
                     >
                       <Mail className="h-3.5 w-3.5" />
                       Also Send via Email
@@ -391,8 +388,8 @@ export function CustomEnquirySection() {
                             onClick={() => setPreferredTheme(dir.id)}
                             className={`inline-flex items-center gap-2 border px-3 py-1.5 text-[11px] font-medium transition-colors ${
                               active
-                                ? 'border-[#702C38] bg-[#171717] text-[#F8F4EC]'
-                                : 'border-[#171717]/15 bg-white text-[#171717]/80 hover:border-[#171717]/40'
+                                ? 'border-[#702C38] bg-[#702C38] text-[#F8F4EC]'
+                                : 'border-[#171717]/15 bg-white text-[#171717]/80 hover:border-[#702C38]/50'
                             }`}
                           >
                             <span className="flex -space-x-1">

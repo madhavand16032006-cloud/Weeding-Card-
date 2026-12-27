@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
+import { testConnection } from './lib/firebase.ts';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage.tsx';
@@ -13,23 +16,29 @@ import { RsvpDashboardPage } from './pages/RsvpDashboardPage.tsx';
 import { TemplatePreviewPage } from './pages/TemplatePreviewPage.tsx';
 
 export default function App() {
+  useEffect(() => {
+    void testConnection();
+  }, []);
+
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/templates" element={<MarketplacePage />} />
-          <Route path="/templates/:slug" element={<TemplatePreviewPage />} />
-          <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/auth" element={<AuthPage />} />
-          <Route path="/dashboard" element={<CustomerDashboardPage />} />
-          <Route path="/editor/:id" element={<EditorPage />} />
-          <Route path="/rsvp/:id" element={<RsvpDashboardPage />} />
-          <Route path="/invite/:slug" element={<PublicInvitationPage />} />
-          <Route path="/admin" element={<AdminDashboardPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/templates" element={<MarketplacePage />} />
+            <Route path="/templates/:slug" element={<TemplatePreviewPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/dashboard" element={<CustomerDashboardPage />} />
+            <Route path="/editor/:id" element={<EditorPage />} />
+            <Route path="/rsvp/:id" element={<RsvpDashboardPage />} />
+            <Route path="/invite/:slug" element={<PublicInvitationPage />} />
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

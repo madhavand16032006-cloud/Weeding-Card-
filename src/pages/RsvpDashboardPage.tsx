@@ -68,12 +68,12 @@ export function RsvpDashboardPage() {
   };
 
   const handleToggleWish = async (r: RsvpRecord) => {
-    const res = await api.moderateRsvpWish(r.id, !r.wishApproved);
+    const res = await api.moderateRsvpWish(r.id, !r.wishApproved, r.invitationId);
     setRsvps((prev) => prev.map((x) => (x.id === r.id ? res.rsvp : x)));
   };
 
   const handleDelete = async (r: RsvpRecord) => {
-    await api.deleteRsvp(r.id);
+    await api.deleteRsvp(r.id, r.invitationId);
     setRsvps((prev) => prev.filter((x) => x.id !== r.id));
   };
 

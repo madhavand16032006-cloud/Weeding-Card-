@@ -29,7 +29,7 @@ export function PricingPage() {
               key={plan.id}
               className={`flex flex-col border p-7 ${
                 plan.highlighted
-                  ? 'border-[#702C38] bg-[#171717] text-[#F8F4EC]'
+                  ? 'border-[#D8B878]/60 bg-[#5E1F2B] text-[#F8F4EC]'
                   : 'border-[#171717]/12 bg-white text-[#171717]'
               }`}
             >
@@ -62,8 +62,8 @@ export function PricingPage() {
                 to="/templates"
                 className={`mt-8 inline-flex justify-center px-5 py-3 text-xs font-semibold tracking-wider uppercase transition-colors ${
                   plan.highlighted
-                    ? 'bg-[#D8B878] text-[#171717] hover:bg-[#e5c98f]'
-                    : 'bg-[#171717] text-[#F8F4EC] hover:bg-[#702C38]'
+                    ? 'bg-[#D8B878] text-[#4B1A24] hover:bg-[#e5c98f]'
+                    : 'bg-[#702C38] text-[#F8F4EC] hover:bg-[#521E28]'
                 }`}
               >
                 Choose {plan.name}

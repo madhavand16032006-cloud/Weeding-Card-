@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUp, ChevronDown, Sparkles } from 'lucide-react';
 import { CustomEnquirySection } from '../components/CustomEnquirySection.tsx';
-import { FeedbackSection } from '../components/FeedbackSection.tsx';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
-import { RatingSection } from '../components/RatingSection.tsx';
+import { ReviewsFeedbackHub } from '../components/ReviewsFeedbackHub.tsx';
 import { SafeImage } from '../components/SafeImage.tsx';
 import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
 import {
@@ -18,11 +17,21 @@ import { api } from '../services/api.ts';
 import type { SiteContentConfig, TemplateConfig } from '../types/index.ts';
 import { formatINR } from '../utils/format.ts';
 
+const QUICK_LINKS = [
+  { href: '#templates-showcase', label: 'Templates' },
+  { href: '#custom-enquiry', label: 'Custom Card' },
+  { href: '#how-it-works', label: 'How It Works' },
+  { href: '#pricing-preview', label: 'Pricing' },
+  { href: '#ratings', label: 'Ratings & Feedback' },
+  { href: '#faq', label: 'FAQ' },
+];
+
 export function HomePage() {
   const [templates, setTemplates] = useState<TemplateConfig[]>(TEMPLATES_SEED);
   const [siteContent, setSiteContent] = useState<SiteContentConfig>(INITIAL_SITE_CONTENT);
   const [openFaq, setOpenFaq] = useState<string | null>(INITIAL_SITE_CONTENT.faqs[0]?.id || null);
   const [sealBroken, setSealBroken] = useState(false);
+  const [showTop, setShowTop] = useState(false);
 
   useEffect(() => {
     api
@@ -39,110 +48,116 @@ export function HomePage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 460);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const templeArchitecture = templates.filter((t) => Number(t.number) >= 41 && t.isFeatured).slice(0, 4);
-  const featured = templeArchitecture.length === 4 ? templeArchitecture : templates.filter((t) => t.isFeatured).slice(0, 4);
+  const featured =
+    templeArchitecture.length === 4 ? templeArchitecture : templates.filter((t) => t.isFeatured).slice(0, 4);
 
   return (
     <div className="min-h-screen bg-[#F8F4EC] text-[#171717]">
       <Navbar />
 
-      {/* 1. Editorial Hero */}
-      <section className="mx-auto max-w-[1280px] px-6 pb-20 pt-10 lg:px-10 lg:pb-28 lg:pt-14">
-        <div className="grid items-stretch gap-12 lg:grid-cols-12">
+      {/* 1. Compact Editorial Hero */}
+      <section className="mx-auto max-w-[1280px] px-6 pb-10 pt-8 lg:px-10 lg:pb-12 lg:pt-10">
+        <div className="grid items-stretch gap-8 lg:grid-cols-12">
           <div className="flex flex-col justify-center lg:col-span-6">
             <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
               {siteContent.heroAnnouncement}
             </p>
-            <h1 className="font-editorial mt-5 text-[clamp(2.6rem,4.4vw,4.1rem)] font-medium leading-[1.06] tracking-tight text-[#171717]">
+            <h1 className="font-editorial mt-3 text-[clamp(2.4rem,4.1vw,3.8rem)] font-medium leading-[1.06] tracking-tight text-[#171717]">
               {siteContent.heroTitle}
             </h1>
-            <p className="mt-6 max-w-xl text-[16px] leading-relaxed text-[#171717]/75">
+            <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#171717]/75">
               {siteContent.heroSubtitle}
             </p>
 
-            <div className="mt-9 flex flex-wrap items-center gap-4">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 to="/templates"
-                className="inline-flex items-center gap-2 bg-[#171717] px-7 py-3.5 text-sm font-medium text-[#F8F4EC] transition-colors hover:bg-[#702C38]"
+                className="inline-flex items-center gap-2 bg-[#702C38] px-6 py-3 text-sm font-medium text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
               >
                 Explore 50 Templates
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/invite/madhavan-priya"
-                className="inline-flex items-center gap-2 border border-[#171717]/25 px-7 py-3.5 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
+                className="inline-flex items-center gap-2 border border-[#171717]/25 px-6 py-3 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
               >
-                Open Live Sample
+                Live Sample
               </Link>
               <a
                 href="#custom-enquiry"
                 className="text-sm font-medium text-[#702C38] underline decoration-[#D8B878] decoration-2 underline-offset-4 hover:text-[#171717]"
               >
-                Request Custom Card
+                Custom Card Enquiry
               </a>
             </div>
 
-            <div className="mt-10 grid max-w-lg grid-cols-3 gap-6 border-t border-[#171717]/12 pt-6">
+            <div className="mt-7 grid max-w-md grid-cols-3 gap-5 border-t border-[#171717]/12 pt-4">
               <div>
-                <p className="font-editorial tabular-nums text-3xl font-semibold text-[#171717]">50</p>
-                <p className="mt-0.5 text-xs text-[#171717]/60">Unique suites</p>
+                <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">50</p>
+                <p className="text-[11px] text-[#171717]/60">Unique suites</p>
               </div>
               <div>
-                <p className="font-editorial tabular-nums text-3xl font-semibold text-[#171717]">6</p>
-                <p className="mt-0.5 text-xs text-[#171717]/60">Indian scripts ready</p>
+                <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">6</p>
+                <p className="text-[11px] text-[#171717]/60">Indian scripts</p>
               </div>
               <div>
-                <p className="font-editorial tabular-nums text-3xl font-semibold text-[#171717]">1</p>
-                <p className="mt-0.5 text-xs text-[#171717]/60">Shareable link</p>
+                <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">1</p>
+                <p className="text-[11px] text-[#171717]/60">Shareable link</p>
               </div>
             </div>
           </div>
 
           <div className="relative lg:col-span-6">
-            <div className="relative h-full min-h-[380px] overflow-hidden border border-[#171717]/10">
+            <div className="relative h-full min-h-[320px] overflow-hidden border border-[#171717]/10">
               <SafeImage
                 src={HERO_IMAGE_URL}
                 alt="Luxury wax sealed wedding invitation suite on ivory travertine"
                 className="h-full w-full object-cover"
                 fallbackTitle="Omtecho Wedding Cards"
               />
-              {/* Interactive wax seal demonstration overlay */}
-              <div className="absolute inset-x-6 bottom-6 border border-[#D8B878]/60 bg-[#171717]/86 p-5 text-[#F8F4EC] backdrop-blur-sm">
+              <div className="absolute inset-x-4 bottom-4 border border-[#D8B878]/70 bg-[#4B1A24]/90 p-4 text-[#F8F4EC] backdrop-blur-sm">
                 {!sealBroken ? (
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-[11px] tracking-[0.2em] uppercase text-[#D8B878]">
+                      <p className="text-[10px] tracking-[0.2em] uppercase text-[#D8B878]">
                         Interactive Envelope Demo
                       </p>
-                      <p className="font-editorial mt-1 text-xl">
-                        Madhavan & Priya · 14 Feb 2027
+                      <p className="font-editorial mt-0.5 text-lg">
+                        Madhavan &amp; Priya · 14 Feb 2027
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSealBroken(true)}
-                      className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#D8B878] text-[#171717] transition-transform hover:scale-105"
+                      className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#D8B878] text-[#171717] transition-transform hover:scale-105"
                       aria-label="Open interactive invitation preview"
                     >
-                      <span className="font-editorial text-xs font-semibold">M&P</span>
+                      <span className="font-editorial text-xs font-semibold">M&amp;P</span>
                     </button>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="flex items-center gap-1.5 text-[11px] tracking-[0.18em] uppercase text-[#D8B878]">
+                      <p className="flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase text-[#D8B878]">
                         <Sparkles className="h-3 w-3" />
                         Seal Opened
                       </p>
-                      <p className="font-editorial mt-1 text-lg">
+                      <p className="font-editorial mt-0.5 text-base">
                         Sri Kapaleeshwarar Heritage Mandapam, Chennai
                       </p>
                     </div>
                     <Link
                       to="/invite/madhavan-priya"
-                      className="whitespace-nowrap shrink-0 border border-[#D8B878] px-4 py-2 text-xs font-medium text-[#D8B878] transition-colors hover:bg-[#D8B878] hover:text-[#171717]"
+                      className="whitespace-nowrap shrink-0 border border-[#D8B878] px-3.5 py-2 text-xs font-medium text-[#D8B878] transition-colors hover:bg-[#D8B878] hover:text-[#171717]"
                     >
-                      View Full Invite
+                      View Full
                     </Link>
                   </div>
                 )}
@@ -152,15 +167,38 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* Quick-Jump Section Bar (keeps navigation effortless) */}
+      <nav
+        aria-label="Jump to section"
+        className="border-y border-[#171717]/10 bg-white/90"
+      >
+        <div className="mx-auto flex max-w-[1280px] items-center gap-2 overflow-x-auto px-6 py-2.5 lg:justify-between lg:px-10">
+          <span className="hidden text-[10px] font-semibold tracking-[0.18em] uppercase text-[#171717]/45 lg:inline">
+            Jump to
+          </span>
+          <div className="flex items-center gap-5">
+            {QUICK_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="whitespace-nowrap text-xs font-medium text-[#171717]/70 transition-colors hover:text-[#702C38]"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </div>
+      </nav>
+
       {/* 2. Featured Templates Showcase */}
-      <section className="border-t border-[#171717]/10 bg-white py-24">
+      <section id="templates-showcase" className="bg-white py-14">
         <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
                 Signature Collection
               </p>
-              <h2 className="font-editorial mt-2 text-4xl font-medium tracking-tight text-[#171717]">
+              <h2 className="font-editorial mt-1 text-3xl font-medium tracking-tight text-[#171717] sm:text-4xl">
                 Crafted from scratch, never recycled.
               </h2>
             </div>
@@ -173,7 +211,7 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {featured.map((tpl) => (
               <div key={tpl.id} className="group flex flex-col">
                 <Link
@@ -182,18 +220,18 @@ export function HomePage() {
                 >
                   <TemplateCardThumbnail template={tpl} />
                 </Link>
-                <div className="mt-4 flex items-baseline justify-between gap-2">
+                <div className="mt-3 flex items-baseline justify-between gap-2">
                   <Link
                     to={`/templates/${tpl.slug}`}
-                    className="font-editorial text-2xl font-medium text-[#171717] group-hover:text-[#702C38]"
+                    className="font-editorial text-xl font-medium text-[#171717] group-hover:text-[#702C38]"
                   >
                     {tpl.name}
                   </Link>
-                  <span className="tabular-nums text-sm font-medium text-[#171717]/75">
+                  <span className="tabular-nums text-xs font-medium text-[#171717]/75">
                     {formatINR(tpl.price)}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#171717]/60">
+                <p className="mt-0.5 text-[11px] text-[#171717]/60">
                   {tpl.category} · {tpl.tamilName}
                 </p>
               </div>
@@ -205,111 +243,56 @@ export function HomePage() {
       {/* 3. Bespoke Custom Wedding Card & Website Enquiry Studio */}
       <CustomEnquirySection />
 
-      {/* 4. How It Works (Editorial Numbering) */}
-      <section id="how-it-works" className="border-t border-[#171717]/10 bg-[#F8F4EC] py-24">
+      {/* 4. Compact How It Works + Key Highlights */}
+      <section id="how-it-works" className="border-t border-[#171717]/10 bg-[#F8F4EC] py-14">
         <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
-          <div className="max-w-xl">
-            <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-              How It Works
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
+                How It Works
+              </p>
+              <h2 className="font-editorial mt-1 text-3xl font-medium text-[#171717] sm:text-4xl">
+                Pick, personalise &amp; share in minutes.
+              </h2>
+            </div>
+            <p className="text-xs text-[#171717]/65">
+              Zero app needed · Tamil &amp; English ready · Instant WhatsApp &amp; QR sharing
             </p>
-            <h2 className="font-editorial mt-2 text-4xl font-medium text-[#171717]">
-              From template selection to guest RSVPs in minutes.
-            </h2>
           </div>
 
-          <div className="mt-14 grid gap-10 border-t border-[#171717]/12 pt-10 md:grid-cols-3">
-            <div>
-              <h3 className="font-editorial text-2xl font-medium text-[#171717]">
-                01. Choose your wedding suite
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[#171717]/70">
-                Browse ten original templates spanning Dravidian Tamil temples, Chettinad heritage, royal palaces, Christian cathedral arches, Nikah geometry, and modern minimalism.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-editorial text-2xl font-medium text-[#171717]">
-                02. Personalise live in three panels
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[#171717]/70">
-                Edit names, family details, Tamil or English copy, multiple wedding events, Google Maps links, gallery photos, colours, and section order with instant preview and autosave.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-editorial text-2xl font-medium text-[#171717]">
-                03. Publish a unique link & manage RSVPs
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[#171717]/70">
-                Unlock your custom shareable URL, download printable QR keepsake cards, share directly on WhatsApp, and track guest responses with CSV export.
-              </p>
-            </div>
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
+            {[
+              {
+                title: '01. Choose & recolour',
+                desc: 'Browse 50 unique suites across Tamil temples, Chettinad heritage, royal palaces, and modern editorials—switch colours live.',
+              },
+              {
+                title: '02. Personalise everything',
+                desc: 'Edit names, events, Google Maps, photos, music, and Tamil or English verses with instant preview and autosave.',
+              },
+              {
+                title: '03. Share one link & track RSVPs',
+                desc: 'Publish a unique URL with printable QR keepsake cards, scratch-to-reveal effects, and guest RSVP export.',
+              },
+            ].map((step) => (
+              <div key={step.title} className="border border-[#171717]/12 bg-white p-6">
+                <h3 className="font-editorial text-2xl font-medium text-[#171717]">{step.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#171717]/70">{step.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 4. Asymmetric Feature Grid */}
-      <section className="border-t border-[#171717]/10 bg-white py-24">
+      {/* 5. Compact Pricing Preview */}
+      <section id="pricing-preview" className="border-t border-[#171717]/10 bg-white py-14">
         <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
-          <div className="grid gap-6 md:grid-cols-3">
-            <div className="border border-[#171717]/10 bg-[#F8F4EC] p-8 md:col-span-2">
-              <p className="text-xs tracking-[0.18em] uppercase text-[#702C38]">
-                Built for Bilingual Families
-              </p>
-              <h3 className="font-editorial mt-3 text-3xl font-medium text-[#171717]">
-                True Tamil & English typography, paired with multi-event schedules.
-              </h3>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#171717]/72">
-                Every invitation renders Noto Serif Tamil seamlessly alongside Cormorant Garamond so auspicious verses, muhurtham notes, and reception timings read effortlessly on Android, iPhone, and desktop.
-              </p>
-            </div>
-
-            <div className="border border-[#171717]/10 bg-[#171717] p-8 text-[#F8F4EC]">
-              <p className="text-xs tracking-[0.18em] uppercase text-[#D8B878]">
-                Zero App Required
-              </p>
-              <h3 className="font-editorial mt-3 text-3xl font-medium">
-                One URL for every guest.
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[#F8F4EC]/70">
-                Edit venue changes even after sending links—guests always see the latest schedule without re-downloading PDFs.
-              </p>
-            </div>
-
-            <div className="border border-[#171717]/10 bg-white p-8">
-              <p className="text-xs tracking-[0.18em] uppercase text-[#702C38]">
-                Interactive Keepsakes
-              </p>
-              <h3 className="font-editorial mt-3 text-2xl font-medium text-[#171717]">
-                Scratch-to-reveal names & temple lamp blessings.
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#171717]/70">
-                Guests scratch metallic foil to uncover the couple’s names and date, watch floating motion reels, and tap a brass Kuthuvilakku lamp to offer a blessing.
-              </p>
-            </div>
-
-            <div className="border border-[#171717]/10 bg-white p-8 md:col-span-2">
-              <p className="text-xs tracking-[0.18em] uppercase text-[#702C38]">
-                WhatsApp, RSVP & Zero Copyright Risk
-              </p>
-              <h3 className="font-editorial mt-3 text-2xl font-medium text-[#171717]">
-                Instant WhatsApp sharing, printable QR cards & 100% original art.
-              </h3>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#171717]/70">
-                Track event-wise RSVPs with CSV export and print QR keepsake cards on envelopes. Every motif, illustration, font pairing, and animation is original to Omtecho Studio—safe to publish and share everywhere.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Pricing Preview */}
-      <section className="border-t border-[#171717]/10 bg-[#F8F4EC] py-24">
-        <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+          <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
                 Transparent Packages
               </p>
-              <h2 className="font-editorial mt-2 text-4xl font-medium text-[#171717]">
+              <h2 className="font-editorial mt-1 text-3xl font-medium text-[#171717] sm:text-4xl">
                 Draft free. Pay only when you publish.
               </h2>
             </div>
@@ -321,52 +304,40 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
+          <div className="mt-8 grid gap-5 md:grid-cols-3">
             {PACKAGE_PLANS.slice(0, 3).map((plan) => (
               <div
                 key={plan.id}
-                className={`flex flex-col border p-8 ${
+                className={`flex flex-col border p-6 ${
                   plan.highlighted
-                    ? 'border-[#702C38] bg-[#171717] text-[#F8F4EC]'
-                    : 'border-[#171717]/12 bg-white text-[#171717]'
+                    ? 'border-[#D8B878]/60 bg-[#5E1F2B] text-[#F8F4EC]'
+                    : 'border-[#171717]/12 bg-[#FCFAF6] text-[#171717]'
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-editorial text-3xl font-medium">{plan.name}</h3>
-                  {plan.highlighted && (
-                    <span className="text-xs text-[#D8B878]">Most Selected</span>
-                  )}
+                  <h3 className="font-editorial text-2xl font-medium">{plan.name}</h3>
+                  {plan.highlighted && <span className="text-[11px] text-[#D8B878]">Most Selected</span>}
                 </div>
-                <p
-                  className={`mt-2 text-xs ${
-                    plan.highlighted ? 'text-[#F8F4EC]/70' : 'text-[#171717]/65'
-                  }`}
-                >
+                <p className={`mt-1 text-xs ${plan.highlighted ? 'text-[#F8F4EC]/70' : 'text-[#171717]/65'}`}>
                   {plan.audience}
                 </p>
-                <p className="font-editorial tabular-nums mt-6 text-4xl font-semibold">
+                <p className="font-editorial tabular-nums mt-4 text-3xl font-semibold">
                   {formatINR(plan.price)}
+                  <span className="ml-2 font-sans text-[11px] font-normal opacity-60">one-time</span>
                 </p>
-                <p
-                  className={`text-xs ${
-                    plan.highlighted ? 'text-[#F8F4EC]/55' : 'text-[#171717]/55'
-                  }`}
-                >
-                  One-time per invitation
-                </p>
-                <ul className="mt-6 flex-1 space-y-2.5 text-sm opacity-85">
-                  {plan.features.slice(0, 5).map((f) => (
-                    <li key={f} className="border-t border-current/10 pt-2.5 first:border-t-0 first:pt-0">
+                <ul className="mt-4 flex-1 space-y-1.5 text-xs opacity-85">
+                  {plan.features.slice(0, 4).map((f) => (
+                    <li key={f} className="border-t border-current/10 pt-1.5 first:border-t-0 first:pt-0">
                       {f}
                     </li>
                   ))}
                 </ul>
                 <Link
                   to="/templates"
-                  className={`mt-8 inline-flex justify-center px-5 py-3 text-xs font-semibold tracking-wider uppercase transition-colors ${
+                  className={`mt-5 inline-flex justify-center px-5 py-2.5 text-xs font-semibold tracking-wider uppercase transition-colors ${
                     plan.highlighted
-                      ? 'bg-[#D8B878] text-[#171717] hover:bg-[#e5c98f]'
-                      : 'bg-[#171717] text-[#F8F4EC] hover:bg-[#702C38]'
+                      ? 'bg-[#D8B878] text-[#4B1A24] hover:bg-[#e5c98f]'
+                      : 'bg-[#702C38] text-[#F8F4EC] hover:bg-[#521E28]'
                   }`}
                 >
                   Select Template
@@ -377,59 +348,29 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. Testimonials */}
-      <section className="border-t border-[#171717]/10 bg-white py-24">
+      {/* 6. Unified Tabbed Hub: Ratings, Family Stories & Feedback */}
+      <ReviewsFeedbackHub testimonials={siteContent.testimonials} />
+
+      {/* 7. Compact Two-Column FAQ */}
+      <section id="faq" className="border-t border-[#171717]/10 bg-[#F8F4EC] py-14">
         <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
-          <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-            Family Stories
-          </p>
-          <h2 className="font-editorial mt-2 text-4xl font-medium text-[#171717]">
-            Trusted by couples across Tamil Nadu and abroad.
-          </h2>
-          <div className="mt-12 grid gap-8 md:grid-cols-3">
-            {siteContent.testimonials.map((item) => (
-              <blockquote
-                key={item.id}
-                className="flex flex-col justify-between border-t border-[#D8B878] pt-6"
-              >
-                <p className="font-editorial text-xl italic leading-relaxed text-[#171717]">
-                  “{item.quote}”
-                </p>
-                <footer className="mt-6">
-                  <p className="text-sm font-semibold text-[#171717]">{item.name}</p>
-                  <p className="text-xs text-[#171717]/60">
-                    {item.city} · {item.event}
-                  </p>
-                </footer>
-              </blockquote>
-            ))}
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+            <h2 className="font-editorial text-3xl font-medium text-[#171717] sm:text-4xl">
+              Frequently asked questions
+            </h2>
+            <p className="text-xs text-[#171717]/60">Click any question to view the answer</p>
           </div>
-        </div>
-      </section>
-
-      {/* 7. Customer Ratings & Reviews */}
-      <RatingSection />
-
-      {/* 8. Private Studio Feedback */}
-      <FeedbackSection />
-
-      {/* 9. FAQ Accordion */}
-      <section className="border-t border-[#171717]/10 bg-[#F8F4EC] py-24">
-        <div className="mx-auto max-w-[820px] px-6">
-          <h2 className="font-editorial text-center text-4xl font-medium text-[#171717]">
-            Frequently asked questions
-          </h2>
-          <div className="mt-10 divide-y divide-[#171717]/12 border-y border-[#171717]/12">
+          <div className="mt-6 grid gap-x-8 md:grid-cols-2">
             {siteContent.faqs.map((faq) => {
               const isOpen = openFaq === faq.id;
               return (
-                <div key={faq.id}>
+                <div key={faq.id} className="border-t border-[#171717]/12">
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? null : faq.id)}
-                    className="flex w-full items-center justify-between gap-4 py-5 text-left"
+                    className="flex w-full items-center justify-between gap-4 py-3.5 text-left"
                   >
-                    <span className="font-editorial text-xl font-medium text-[#171717]">
+                    <span className="font-editorial text-lg font-medium text-[#171717]">
                       {faq.question}
                     </span>
                     <ChevronDown
@@ -439,9 +380,7 @@ export function HomePage() {
                     />
                   </button>
                   {isOpen && (
-                    <p className="pb-5 text-sm leading-relaxed text-[#171717]/75">
-                      {faq.answer}
-                    </p>
+                    <p className="pb-4 text-xs leading-relaxed text-[#171717]/75">{faq.answer}</p>
                   )}
                 </div>
               );
@@ -451,6 +390,18 @@ export function HomePage() {
       </section>
 
       <Footer />
+
+      {/* Floating Back-to-Top Button */}
+      {showTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Scroll back to top"
+          className="fixed bottom-5 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#D8B878]/70 bg-[#702C38] text-[#F8F4EC] shadow-lg transition-transform hover:scale-105 hover:bg-[#521E28]"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }

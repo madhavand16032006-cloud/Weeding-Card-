@@ -1,0 +1,1425 @@
+import type { User as FirebaseUser } from 'firebase/auth';
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import {
+  INITIAL_SITE_CONTENT,
+  PACKAGE_PLANS,
+  TEMPLATES_SEED,
+  buildDemoContent,
+} from '../config/templates.ts';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  OperationType,
+  auth,
+  db,
+  handleFirestoreError,
+} from '../lib/firebase.ts';
+import type {
+  AdminOverviewStats,
+  CustomEnquiryRecord,
+  CustomEnquiryService,
+  CustomEnquiryStatus,
+  FeedbackCategory,
+  FeedbackRecord,
+  FeedbackStatus,
+  InvitationContent,
+  InvitationLanguage,
+  InvitationRecord,
+  InvitationThemeConfig,
+  OrderRecord,
+  PackageTierId,
+  PublicInvitationPayload,
+  RatingRecord,
+  RatingSummary,
+  RsvpRecord,
+  SiteContentConfig,
+  TemplateConfig,
+  UserProfile,
+} from '../types/index.ts';
+
+// ---------- Blueprint Sanitization Helpers ----------
+function makeId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 14)
+      : Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  return `${prefix}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+
+function makeReferenceCode(prefix: string): string {
+  const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+  const rand = Math.random().toString(36).toUpperCase().slice(2, 6);
+  return `${prefix}-${stamp}-${rand}`.replace(/[^A-Z0-9-]/g, '');
+}
+
+function sanitizeSlug(input: string): string {
+  const base = input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 72);
+  return base.length >= 2 ? base : `invite-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function clampString(val: unknown, maxLen: number): string {
+  return typeof val === 'string' ? val.trim().slice(0, maxLen) : '';
+}
+
+function toIsoString(val: unknown): string {
+  if (val instanceof Timestamp) return val.toDate().toISOString();
+  if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string') return val;
+  return new Date().toISOString();
+}
+
+export function buildRatingSummary(ratings: RatingRecord[]): RatingSummary {
+  const distribution: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  if (ratings.length === 0) {
+    return { average: 0, total: 0, distribution };
+  }
+  let sum = 0;
+  for (const r of ratings) {
+    const score = Math.min(5, Math.max(1, Math.round(r.rating))) as 1 | 2 | 3 | 4 | 5;
+    distribution[score] += 1;
+    sum += score;
+  }
+  return {
+    average: Number((sum / ratings.length).toFixed(1)),
+    total: ratings.length,
+    distribution,
+  };
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+// ---------- USERS & ADMINS ----------
+export async function checkIsFirebaseAdmin(fbUser: FirebaseUser): Promise<boolean> {
+  if (fbUser.emailVerified && fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+    return true;
+  }
+  if (!fbUser.emailVerified) return false;
+  try {
+    const snap = await getDoc(doc(db, 'admins', fbUser.uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<UserProfile> {
+  const userPath = `users/${fbUser.uid}`;
+  const privatePath = `users/${fbUser.uid}/private/info`;
+  const isAdminUser = await checkIsFirebaseAdmin(fbUser);
+  const fullName = clampString(fbUser.displayName || fbUser.email?.split('@')[0] || 'Omtecho Couple', 120) || 'Omtecho Couple';
+
+  try {
+    const userRef = doc(db, 'users', fbUser.uid);
+    const snap = await getDoc(userRef);
+
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        id: fbUser.uid,
+        fullName,
+        role: 'customer',
+        status: 'active',
+        emailVerified: Boolean(fbUser.emailVerified),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(userRef, {
+        fullName: snap.data().fullName || fullName,
+        emailVerified: Boolean(fbUser.emailVerified),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // Store email in isolated PII subcollection
+    if (fbUser.email && fbUser.emailVerified) {
+      const privRef = doc(db, 'users', fbUser.uid, 'private', 'info');
+      const privSnap = await getDoc(privRef);
+      if (!privSnap.exists()) {
+        await setDoc(privRef, {
+          userId: fbUser.uid,
+          email: clampString(fbUser.email.toLowerCase(), 180),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    // Auto-create admin lookup doc for verified bootstrapped admin
+    if (isAdminUser && fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+      const adminRef = doc(db, 'admins', fbUser.uid);
+      const adminSnap = await getDoc(adminRef);
+      if (!adminSnap.exists()) {
+        await setDoc(adminRef, {
+          uid: fbUser.uid,
+          grantedBy: BOOTSTRAPPED_ADMIN_EMAIL,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    const latest = await getDoc(userRef);
+    const data = latest.data();
+    return {
+      id: fbUser.uid,
+      fullName: (data?.fullName as string) || fullName,
+      email: fbUser.email || '',
+      role: isAdminUser || data?.role === 'admin' ? 'admin' : 'customer',
+      status: (data?.status as 'active' | 'suspended') || 'active',
+      emailVerified: Boolean(fbUser.emailVerified),
+      createdAt: toIsoString(data?.createdAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${userPath} / ${privatePath}`);
+  }
+}
+
+export async function updateFirebaseUserName(uid: string, fullName: string): Promise<UserProfile> {
+  const path = `users/${uid}`;
+  const cleanName = clampString(fullName, 120);
+  if (!cleanName) throw new Error('Full name is required.');
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      fullName: cleanName,
+      updatedAt: serverTimestamp(),
+    });
+    const fbUser = auth.currentUser;
+    const isAdminUser = fbUser ? await checkIsFirebaseAdmin(fbUser) : false;
+    const snap = await getDoc(doc(db, 'users', uid));
+    const data = snap.data();
+    return {
+      id: uid,
+      fullName: cleanName,
+      email: fbUser?.email || '',
+      role: isAdminUser || data?.role === 'admin' ? 'admin' : 'customer',
+      status: (data?.status as 'active' | 'suspended') || 'active',
+      emailVerified: Boolean(data?.emailVerified),
+      createdAt: toIsoString(data?.createdAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// ---------- RATINGS & REVIEWS (PUBLIC, PII-FREE) ----------
+export async function getFirebaseRatings(): Promise<{ ratings: RatingRecord[]; summary: RatingSummary }> {
+  const path = 'ratings';
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    const ratings: RatingRecord[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        city: data.city ? String(data.city) : undefined,
+        eventType: data.eventType ? String(data.eventType) : undefined,
+        templateName: data.templateName ? String(data.templateName) : undefined,
+        rating: Number(data.rating || 5),
+        comment: String(data.comment || ''),
+        createdAt: toIsoString(data.createdAt),
+      };
+    });
+    return { ratings, summary: buildRatingSummary(ratings) };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitFirebaseRating(payload: {
+  name: string;
+  city?: string;
+  eventType?: string;
+  templateName?: string;
+  rating: number;
+  comment: string;
+}): Promise<{ rating: RatingRecord; summary: RatingSummary }> {
+  const id = makeId('rat');
+  const path = `ratings/${id}`;
+  const cleanName = clampString(payload.name, 80);
+  const cleanComment = clampString(payload.comment, 1200);
+  const cleanRating = Math.min(5, Math.max(1, Math.round(Number(payload.rating) || 5)));
+
+  if (cleanName.length < 2) throw new Error('Please enter your name.');
+  if (cleanComment.length < 5) throw new Error('Please share a short review.');
+
+  const docData = stripUndefined({
+    id,
+    name: cleanName,
+    city: clampString(payload.city, 60) || undefined,
+    eventType: clampString(payload.eventType, 60) || undefined,
+    templateName: clampString(payload.templateName, 100) || undefined,
+    rating: cleanRating,
+    comment: cleanComment,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'ratings', id), docData);
+    const created: RatingRecord = {
+      id,
+      name: cleanName,
+      city: docData.city as string | undefined,
+      eventType: docData.eventType as string | undefined,
+      templateName: docData.templateName as string | undefined,
+      rating: cleanRating,
+      comment: cleanComment,
+      createdAt: new Date().toISOString(),
+    };
+    const all = await getFirebaseRatings();
+    return { rating: created, summary: all.summary };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteFirebaseRating(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'ratings', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `ratings/${id}`);
+  }
+}
+
+// ---------- CUSTOM BESPOKE ENQUIRIES (PUBLIC CREATE, ADMIN READ) ----------
+export async function submitFirebaseEnquiry(payload: {
+  name: string;
+  phone: string;
+  email?: string;
+  weddingDate?: string;
+  serviceType: CustomEnquiryService;
+  language: InvitationLanguage;
+  preferredTheme?: string;
+  budgetRange?: string;
+  message: string;
+}): Promise<CustomEnquiryRecord> {
+  const id = makeId('enq');
+  const referenceCode = makeReferenceCode('OMT');
+  const path = `enquiries/${id}`;
+  const cleanName = clampString(payload.name, 100);
+  const cleanPhone = clampString(payload.phone, 30);
+  const cleanMessage = clampString(payload.message, 2000);
+
+  if (cleanName.length < 2) throw new Error('Please enter your name.');
+  if (cleanPhone.length < 7) throw new Error('Please enter a valid phone or WhatsApp number.');
+  if (cleanMessage.length < 5) throw new Error('Please tell us a little about your wedding card or website.');
+
+  const docData = stripUndefined({
+    id,
+    referenceCode,
+    name: cleanName,
+    phone: cleanPhone,
+    email: clampString(payload.email, 180) || undefined,
+    weddingDate: clampString(payload.weddingDate, 40) || undefined,
+    serviceType: payload.serviceType,
+    language: payload.language,
+    preferredTheme: clampString(payload.preferredTheme, 100) || undefined,
+    budgetRange: clampString(payload.budgetRange, 60) || undefined,
+    message: cleanMessage,
+    status: 'new' as CustomEnquiryStatus,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'enquiries', id), docData);
+    const now = new Date().toISOString();
+    return {
+      id,
+      referenceCode,
+      name: cleanName,
+      phone: cleanPhone,
+      email: docData.email as string | undefined,
+      weddingDate: docData.weddingDate as string | undefined,
+      serviceType: payload.serviceType,
+      language: payload.language,
+      preferredTheme: docData.preferredTheme as string | undefined,
+      budgetRange: docData.budgetRange as string | undefined,
+      message: cleanMessage,
+      status: 'new',
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateFirebaseEnquiryStatus(
+  id: string,
+  status: CustomEnquiryStatus
+): Promise<CustomEnquiryRecord> {
+  const path = `enquiries/${id}`;
+  try {
+    await updateDoc(doc(db, 'enquiries', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    const snap = await getDoc(doc(db, 'enquiries', id));
+    const d = snap.data() || {};
+    return {
+      id,
+      referenceCode: String(d.referenceCode || ''),
+      name: String(d.name || ''),
+      phone: String(d.phone || ''),
+      email: d.email ? String(d.email) : undefined,
+      weddingDate: d.weddingDate ? String(d.weddingDate) : undefined,
+      serviceType: (d.serviceType as CustomEnquiryService) || 'Custom Wedding Card',
+      language: (d.language as InvitationLanguage) || 'en',
+      preferredTheme: d.preferredTheme ? String(d.preferredTheme) : undefined,
+      budgetRange: d.budgetRange ? String(d.budgetRange) : undefined,
+      message: String(d.message || ''),
+      status,
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFirebaseEnquiry(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'enquiries', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `enquiries/${id}`);
+  }
+}
+
+// ---------- FEEDBACK (PUBLIC CREATE, ADMIN READ) ----------
+export async function submitFirebaseFeedback(payload: {
+  name?: string;
+  email?: string;
+  category: FeedbackCategory;
+  pageOrTemplate?: string;
+  message: string;
+}): Promise<FeedbackRecord> {
+  const id = makeId('fbk');
+  const referenceCode = makeReferenceCode('FDB');
+  const path = `feedback/${id}`;
+  const cleanMessage = clampString(payload.message, 2000);
+  if (cleanMessage.length < 5) throw new Error('Please write at least a short feedback message.');
+
+  const docData = stripUndefined({
+    id,
+    referenceCode,
+    name: clampString(payload.name, 100) || undefined,
+    email: clampString(payload.email, 180) || undefined,
+    category: payload.category,
+    pageOrTemplate: clampString(payload.pageOrTemplate, 120) || undefined,
+    message: cleanMessage,
+    status: 'new' as FeedbackStatus,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'feedback', id), docData);
+    const now = new Date().toISOString();
+    return {
+      id,
+      referenceCode,
+      name: docData.name as string | undefined,
+      email: docData.email as string | undefined,
+      category: payload.category,
+      pageOrTemplate: docData.pageOrTemplate as string | undefined,
+      message: cleanMessage,
+      status: 'new',
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateFirebaseFeedbackStatus(
+  id: string,
+  status: FeedbackStatus
+): Promise<FeedbackRecord> {
+  const path = `feedback/${id}`;
+  try {
+    await updateDoc(doc(db, 'feedback', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    const snap = await getDoc(doc(db, 'feedback', id));
+    const d = snap.data() || {};
+    return {
+      id,
+      referenceCode: String(d.referenceCode || ''),
+      name: d.name ? String(d.name) : undefined,
+      email: d.email ? String(d.email) : undefined,
+      category: (d.category as FeedbackCategory) || 'General Feedback',
+      pageOrTemplate: d.pageOrTemplate ? String(d.pageOrTemplate) : undefined,
+      message: String(d.message || ''),
+      status,
+      createdAt: toIsoString(d.createdAt),
+      updatedAt: toIsoString(d.updatedAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFirebaseFeedback(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'feedback', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `feedback/${id}`);
+  }
+}
+
+// ---------- SITE CONTENT & TEMPLATES ----------
+export async function getFirebaseSiteContent(): Promise<SiteContentConfig> {
+  try {
+    const snap = await getDoc(doc(db, 'siteConfig', 'primary'));
+    if (!snap.exists()) return structuredClone(INITIAL_SITE_CONTENT);
+    const d = snap.data();
+    return {
+      heroTitle: String(d.heroTitle || INITIAL_SITE_CONTENT.heroTitle),
+      heroSubtitle: String(d.heroSubtitle || INITIAL_SITE_CONTENT.heroSubtitle),
+      heroAnnouncement: String(d.heroAnnouncement || INITIAL_SITE_CONTENT.heroAnnouncement),
+      testimonials: Array.isArray(d.testimonials) ? d.testimonials : INITIAL_SITE_CONTENT.testimonials,
+      faqs: Array.isArray(d.faqs) ? d.faqs : INITIAL_SITE_CONTENT.faqs,
+    };
+  } catch {
+    return structuredClone(INITIAL_SITE_CONTENT);
+  }
+}
+
+export async function saveFirebaseSiteContent(
+  patch: Partial<SiteContentConfig>
+): Promise<SiteContentConfig> {
+  const current = await getFirebaseSiteContent();
+  const next: SiteContentConfig = {
+    heroTitle: clampString(patch.heroTitle ?? current.heroTitle, 200) || current.heroTitle,
+    heroSubtitle: clampString(patch.heroSubtitle ?? current.heroSubtitle, 600) || current.heroSubtitle,
+    heroAnnouncement:
+      clampString(patch.heroAnnouncement ?? current.heroAnnouncement, 200) || current.heroAnnouncement,
+    testimonials: (patch.testimonials ?? current.testimonials).slice(0, 20),
+    faqs: (patch.faqs ?? current.faqs).slice(0, 30),
+  };
+  try {
+    await setDoc(doc(db, 'siteConfig', 'primary'), {
+      ...next,
+      updatedAt: serverTimestamp(),
+    });
+    return next;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'siteConfig/primary');
+  }
+}
+
+export async function listFirebaseTemplatesMerged(): Promise<TemplateConfig[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'templates'), limit(100)));
+    const overrides = new Map<string, Partial<TemplateConfig>>();
+    snap.forEach((d) => {
+      const data = d.data();
+      overrides.set(d.id, {
+        name: String(data.name || ''),
+        price: Number(data.price || 0),
+        isActive: Boolean(data.isActive),
+        isFeatured: Boolean(data.isFeatured),
+      });
+    });
+    return TEMPLATES_SEED.map((tpl) => {
+      const ov = overrides.get(tpl.id);
+      return ov ? { ...tpl, ...ov, name: ov.name || tpl.name } : tpl;
+    });
+  } catch {
+    return TEMPLATES_SEED;
+  }
+}
+
+export async function saveFirebaseTemplateOverride(
+  template: Partial<TemplateConfig>
+): Promise<TemplateConfig> {
+  const base =
+    TEMPLATES_SEED.find((t) => t.id === template.id || t.slug === template.slug) || TEMPLATES_SEED[0];
+  const merged: TemplateConfig = {
+    ...base,
+    ...template,
+    id: base.id,
+    slug: base.slug,
+    name: clampString(template.name ?? base.name, 120) || base.name,
+    price: Math.max(0, Math.min(500000, Math.round(Number(template.price ?? base.price)))),
+    isActive: template.isActive ?? base.isActive,
+    isFeatured: template.isFeatured ?? base.isFeatured,
+  };
+  try {
+    await setDoc(doc(db, 'templates', merged.id), {
+      id: merged.id,
+      slug: merged.slug,
+      name: merged.name,
+      price: merged.price,
+      isActive: merged.isActive,
+      isFeatured: merged.isFeatured,
+      updatedAt: serverTimestamp(),
+    });
+    return merged;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `templates/${merged.id}`);
+  }
+}
+
+export async function deleteFirebaseTemplateOverride(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'templates', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `templates/${id}`);
+  }
+}
+
+// ---------- INVITATIONS & SLUGS ----------
+function mapInvitationDoc(id: string, data: Record<string, unknown>): InvitationRecord {
+  return {
+    id,
+    userId: String(data.userId || ''),
+    templateId: String(data.templateId || ''),
+    templateSlug: String(data.templateSlug || ''),
+    slug: String(data.slug || ''),
+    language: (data.language as InvitationLanguage) || 'en',
+    status: (data.status as InvitationRecord['status']) || 'draft',
+    isPaid: Boolean(data.isPaid),
+    packageTier: (data.packageTier as PackageTierId) || 'basic',
+    content: data.content as InvitationContent,
+    theme: data.theme as InvitationThemeConfig,
+    views: Number(data.views || 0),
+    publishedAt: data.publishedAt ? toIsoString(data.publishedAt) : undefined,
+    createdAt: toIsoString(data.createdAt),
+    updatedAt: toIsoString(data.updatedAt),
+  };
+}
+
+export async function listMyFirebaseInvitations(
+  uid: string
+): Promise<Array<InvitationRecord & { rsvpSummary: { totalResponses: number; confirmedGuests: number } }>> {
+  const path = 'invitations';
+  try {
+    const q = query(collection(db, path), where('userId', '==', uid), limit(50));
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => mapInvitationDoc(d.id, d.data()))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    // Fetch RSVP counts efficiently per invitation (bounded)
+    const enriched = await Promise.all(
+      items.map(async (inv) => {
+        try {
+          const rSnap = await getDocs(query(collection(db, 'invitations', inv.id, 'rsvps'), limit(100)));
+          let confirmedGuests = 0;
+          rSnap.forEach((rd) => {
+            const rdData = rd.data();
+            if (rdData.attendanceStatus === 'attending') {
+              confirmedGuests += Number(rdData.guestCount || 0);
+            }
+          });
+          return {
+            ...inv,
+            rsvpSummary: { totalResponses: rSnap.size, confirmedGuests },
+          };
+        } catch {
+          return { ...inv, rsvpSummary: { totalResponses: 0, confirmedGuests: 0 } };
+        }
+      })
+    );
+    return enriched;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function checkFirebaseSlug(
+  rawSlug: string,
+  excludeId?: string
+): Promise<{ available: boolean; slug?: string; reason: string }> {
+  const slug = sanitizeSlug(rawSlug);
+  if (slug.length < 2) {
+    return { available: false, reason: 'URL must be at least 2 characters.' };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'slugs', slug));
+    if (!snap.exists()) return { available: true, slug, reason: 'Available' };
+    if (excludeId && snap.data()?.invitationId === excludeId) {
+      return { available: true, slug, reason: 'Your current URL' };
+    }
+    return { available: false, slug, reason: 'Already claimed by another couple.' };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `slugs/${slug}`);
+  }
+}
+
+export async function createFirebaseInvitation(
+  uid: string,
+  payload: {
+    templateSlug: string;
+    language: InvitationLanguage;
+    brideName?: string;
+    groomName?: string;
+    weddingDate?: string;
+  }
+): Promise<InvitationRecord> {
+  const tpl = TEMPLATES_SEED.find((t) => t.slug === payload.templateSlug) || TEMPLATES_SEED[0];
+  const content = buildDemoContent(tpl.slug);
+  if (payload.brideName) content.brideName = clampString(payload.brideName, 80);
+  if (payload.groomName) content.groomName = clampString(payload.groomName, 80);
+  if (payload.weddingDate) content.weddingDate = clampString(payload.weddingDate, 40);
+
+  const id = makeId('inv');
+  const slug = sanitizeSlug(`${content.groomName}-${content.brideName}-${id.slice(-4)}`);
+  const theme: InvitationThemeConfig = {
+    backgroundColor: tpl.palette.background,
+    textColor: tpl.palette.text,
+    accentColor: tpl.palette.accent,
+    headingFont: payload.language === 'ta' ? 'tamil' : tpl.headingFont,
+    bodyFont: payload.language === 'ta' ? 'tamil' : tpl.bodyFont,
+  };
+
+  try {
+    await setDoc(doc(db, 'invitations', id), {
+      id,
+      userId: uid,
+      templateId: tpl.id,
+      templateSlug: tpl.slug,
+      slug,
+      language: payload.language,
+      status: 'draft',
+      isPaid: false,
+      packageTier: 'basic' as PackageTierId,
+      allowRsvp: Boolean(content.allowRsvp),
+      content,
+      theme,
+      views: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'slugs', slug), {
+      slug,
+      ownerId: uid,
+      invitationId: id,
+      status: 'draft',
+      createdAt: serverTimestamp(),
+    });
+    const now = new Date().toISOString();
+    return {
+      id,
+      userId: uid,
+      templateId: tpl.id,
+      templateSlug: tpl.slug,
+      slug,
+      language: payload.language,
+      status: 'draft',
+      isPaid: false,
+      packageTier: 'basic',
+      content,
+      theme,
+      views: 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `invitations/${id}`);
+  }
+}
+
+export async function getFirebaseInvitation(id: string): Promise<InvitationRecord> {
+  const path = `invitations/${id}`;
+  try {
+    const snap = await getDoc(doc(db, 'invitations', id));
+    if (!snap.exists()) throw new Error('Invitation not found.');
+    return mapInvitationDoc(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function updateFirebaseInvitation(
+  uid: string,
+  id: string,
+  patch: {
+    slug?: string;
+    language?: InvitationLanguage;
+    templateSlug?: string;
+    content?: InvitationContent;
+    theme?: InvitationThemeConfig;
+  }
+): Promise<InvitationRecord> {
+  const path = `invitations/${id}`;
+  try {
+    const current = await getFirebaseInvitation(id);
+    const updateData: Record<string, unknown> = { updatedAt: serverTimestamp() };
+
+    if (patch.templateSlug) {
+      const tpl = TEMPLATES_SEED.find((t) => t.slug === patch.templateSlug);
+      if (tpl) {
+        updateData.templateId = tpl.id;
+        updateData.templateSlug = tpl.slug;
+      }
+    }
+    if (patch.language) updateData.language = patch.language;
+    if (patch.content) {
+      updateData.content = patch.content;
+      updateData.allowRsvp = Boolean(patch.content.allowRsvp);
+    }
+    if (patch.theme) updateData.theme = patch.theme;
+
+    if (patch.slug && sanitizeSlug(patch.slug) !== current.slug) {
+      const nextSlug = sanitizeSlug(patch.slug);
+      const check = await checkFirebaseSlug(nextSlug, id);
+      if (!check.available) throw new Error(check.reason);
+      await setDoc(doc(db, 'slugs', nextSlug), {
+        slug: nextSlug,
+        ownerId: uid,
+        invitationId: id,
+        status: current.status,
+        createdAt: serverTimestamp(),
+      });
+      await deleteDoc(doc(db, 'slugs', current.slug)).catch(() => undefined);
+      updateData.slug = nextSlug;
+    }
+
+    await updateDoc(doc(db, 'invitations', id), updateData);
+    return await getFirebaseInvitation(id);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Already claimed')) throw error;
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function publishFirebaseInvitation(
+  id: string,
+  action: 'publish' | 'unpublish' = 'publish'
+): Promise<InvitationRecord> {
+  const path = `invitations/${id}`;
+  try {
+    const current = await getFirebaseInvitation(id);
+    const nextStatus = action === 'publish' ? 'published' : 'unpublished';
+    const patch: Record<string, unknown> = {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    };
+    if (nextStatus === 'published' && !current.publishedAt) {
+      patch.publishedAt = serverTimestamp();
+    }
+    await updateDoc(doc(db, 'invitations', id), patch);
+    await updateDoc(doc(db, 'slugs', current.slug), { status: nextStatus }).catch(() => undefined);
+    return await getFirebaseInvitation(id);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFirebaseInvitation(id: string): Promise<void> {
+  const path = `invitations/${id}`;
+  try {
+    const current = await getFirebaseInvitation(id);
+    await deleteDoc(doc(db, 'invitations', id));
+    await deleteDoc(doc(db, 'slugs', current.slug)).catch(() => undefined);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getPublicFirebaseInvitation(
+  rawSlug: string
+): Promise<PublicInvitationPayload | null> {
+  const slug = sanitizeSlug(rawSlug);
+  try {
+    const q = query(
+      collection(db, 'invitations'),
+      where('slug', '==', slug),
+      where('status', '==', 'published'),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+
+    const docSnap = snap.docs[0];
+    const inv = mapInvitationDoc(docSnap.id, docSnap.data());
+    const tpl = TEMPLATES_SEED.find((t) => t.slug === inv.templateSlug) || TEMPLATES_SEED[0];
+
+    // Fetch PII-free public wishes
+    const wSnap = await getDocs(
+      query(collection(db, 'invitations', inv.id, 'publicWishes'), orderBy('createdAt', 'desc'), limit(50))
+    ).catch(() => null);
+
+    const publicWishes = wSnap
+      ? wSnap.docs.map((w) => ({
+          id: w.id,
+          guestName: String(w.data().guestName || ''),
+          message: String(w.data().message || ''),
+          createdAt: toIsoString(w.data().createdAt),
+        }))
+      : [];
+
+    // Fire-and-forget view increment
+    updateDoc(doc(db, 'invitations', inv.id), { views: increment(1) }).catch(() => undefined);
+
+    return {
+      id: inv.id,
+      slug: inv.slug,
+      templateSlug: inv.templateSlug,
+      language: inv.language,
+      status: 'published',
+      content: inv.content,
+      theme: inv.theme,
+      publishedAt: inv.publishedAt,
+      template: {
+        id: tpl.id,
+        slug: tpl.slug,
+        name: tpl.name,
+        tamilName: tpl.tamilName,
+        palette: tpl.palette,
+        headingFont: tpl.headingFont,
+        bodyFont: tpl.bodyFont,
+        openingStyle: tpl.openingStyle,
+        artworkUrl: tpl.artworkUrl,
+        category: tpl.category,
+      },
+      publicWishes,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'invitations');
+  }
+}
+
+// ---------- RSVPS ----------
+export async function submitFirebaseRsvp(
+  rawSlug: string,
+  payload: {
+    guestName: string;
+    phone?: string;
+    attendanceStatus: 'attending' | 'declined' | 'pending';
+    guestCount: number;
+    eventResponses: Record<string, boolean>;
+    dietaryPreferences?: string;
+    message?: string;
+  }
+): Promise<{ id: string; guestName: string; attendanceStatus: string; guestCount: number }> {
+  const slug = sanitizeSlug(rawSlug);
+  const q = query(
+    collection(db, 'invitations'),
+    where('slug', '==', slug),
+    where('status', '==', 'published'),
+    limit(1)
+  );
+  const snap = await getDocs(q);
+  if (snap.empty) {
+    throw new Error('Published invitation not found for RSVP.');
+  }
+  const invId = snap.docs[0].id;
+  const rsvpId = makeId('rsvp');
+  const path = `invitations/${invId}/rsvps/${rsvpId}`;
+
+  const cleanName = clampString(payload.guestName, 100);
+  if (!cleanName) throw new Error('Please enter your name.');
+
+  const safeEvents: Record<string, boolean> = {};
+  Object.entries(payload.eventResponses || {})
+    .slice(0, 20)
+    .forEach(([k, v]) => {
+      safeEvents[k] = Boolean(v);
+    });
+
+  const cleanCount =
+    payload.attendanceStatus === 'attending'
+      ? Math.min(25, Math.max(1, Math.round(Number(payload.guestCount) || 1)))
+      : 0;
+
+  const docData = stripUndefined({
+    id: rsvpId,
+    invitationId: invId,
+    invitationSlug: slug,
+    guestName: cleanName,
+    phone: clampString(payload.phone, 30) || undefined,
+    attendanceStatus: payload.attendanceStatus,
+    guestCount: cleanCount,
+    eventResponses: safeEvents,
+    dietaryPreferences: clampString(payload.dietaryPreferences, 200) || undefined,
+    message: clampString(payload.message, 800) || undefined,
+    wishApproved: false,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'invitations', invId, 'rsvps', rsvpId), docData);
+    return {
+      id: rsvpId,
+      guestName: cleanName,
+      attendanceStatus: payload.attendanceStatus,
+      guestCount: cleanCount,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function getFirebaseInvitationRsvps(invitationId: string): Promise<{
+  rsvps: RsvpRecord[];
+  summary: {
+    totalResponses: number;
+    confirmedResponses: number;
+    confirmedGuests: number;
+    declinedResponses: number;
+    pendingResponses: number;
+    eventCounts: Record<string, number>;
+  };
+}> {
+  const path = `invitations/${invitationId}/rsvps`;
+  try {
+    const snap = await getDocs(query(collection(db, path), orderBy('createdAt', 'desc'), limit(200)));
+    const rsvps: RsvpRecord[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        invitationId,
+        invitationSlug: String(data.invitationSlug || ''),
+        guestName: String(data.guestName || ''),
+        phone: data.phone ? String(data.phone) : undefined,
+        attendanceStatus: (data.attendanceStatus as RsvpRecord['attendanceStatus']) || 'attending',
+        guestCount: Number(data.guestCount || 0),
+        eventResponses: (data.eventResponses as Record<string, boolean>) || {},
+        dietaryPreferences: data.dietaryPreferences ? String(data.dietaryPreferences) : undefined,
+        message: data.message ? String(data.message) : undefined,
+        wishApproved: Boolean(data.wishApproved),
+        createdAt: toIsoString(data.createdAt),
+      };
+    });
+
+    const eventCounts: Record<string, number> = {};
+    let confirmedResponses = 0;
+    let confirmedGuests = 0;
+    let declinedResponses = 0;
+    let pendingResponses = 0;
+
+    for (const r of rsvps) {
+      if (r.attendanceStatus === 'attending') {
+        confirmedResponses += 1;
+        confirmedGuests += r.guestCount;
+        for (const [evId, attending] of Object.entries(r.eventResponses)) {
+          if (attending) eventCounts[evId] = (eventCounts[evId] || 0) + r.guestCount;
+        }
+      } else if (r.attendanceStatus === 'declined') {
+        declinedResponses += 1;
+      } else {
+        pendingResponses += 1;
+      }
+    }
+
+    return {
+      rsvps,
+      summary: {
+        totalResponses: rsvps.length,
+        confirmedResponses,
+        confirmedGuests,
+        declinedResponses,
+        pendingResponses,
+        eventCounts,
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function moderateFirebaseRsvpWish(
+  invitationId: string,
+  rsvpId: string,
+  wishApproved: boolean
+): Promise<RsvpRecord> {
+  const path = `invitations/${invitationId}/rsvps/${rsvpId}`;
+  try {
+    const rsvpRef = doc(db, 'invitations', invitationId, 'rsvps', rsvpId);
+    await updateDoc(rsvpRef, { wishApproved });
+    const snap = await getDoc(rsvpRef);
+    const data = snap.data() || {};
+
+    const wishRef = doc(db, 'invitations', invitationId, 'publicWishes', rsvpId);
+    if (wishApproved && data.message) {
+      await setDoc(wishRef, {
+        id: rsvpId,
+        invitationId,
+        guestName: clampString(data.guestName || 'Guest', 100),
+        message: clampString(data.message, 800),
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await deleteDoc(wishRef).catch(() => undefined);
+    }
+
+    return {
+      id: rsvpId,
+      invitationId,
+      invitationSlug: String(data.invitationSlug || ''),
+      guestName: String(data.guestName || ''),
+      phone: data.phone ? String(data.phone) : undefined,
+      attendanceStatus: (data.attendanceStatus as RsvpRecord['attendanceStatus']) || 'attending',
+      guestCount: Number(data.guestCount || 0),
+      eventResponses: (data.eventResponses as Record<string, boolean>) || {},
+      dietaryPreferences: data.dietaryPreferences ? String(data.dietaryPreferences) : undefined,
+      message: data.message ? String(data.message) : undefined,
+      wishApproved,
+      createdAt: toIsoString(data.createdAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFirebaseRsvp(invitationId: string, rsvpId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'invitations', invitationId, 'rsvps', rsvpId));
+    await deleteDoc(doc(db, 'invitations', invitationId, 'publicWishes', rsvpId)).catch(() => undefined);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `invitations/${invitationId}/rsvps/${rsvpId}`);
+  }
+}
+
+// ---------- ORDERS ----------
+export async function listMyFirebaseOrders(uid: string): Promise<OrderRecord[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'orders'), where('userId', '==', uid), limit(50))
+    );
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          userId: String(data.userId || ''),
+          userEmail: auth.currentUser?.email || '',
+          invitationId: String(data.invitationId || ''),
+          invitationSlug: String(data.invitationSlug || ''),
+          templateSlug: String(data.templateSlug || ''),
+          packageTier: (data.packageTier as PackageTierId) || 'basic',
+          amount: Number(data.amount || 0),
+          currency: 'INR' as const,
+          paymentStatus: (data.paymentStatus as OrderRecord['paymentStatus']) || 'created',
+          paymentMode: (data.paymentMode as OrderRecord['paymentMode']) || 'test',
+          gatewayOrderId: String(data.gatewayOrderId || ''),
+          gatewayPaymentId: data.gatewayPaymentId ? String(data.gatewayPaymentId) : undefined,
+          createdAt: toIsoString(data.createdAt),
+          paidAt: data.paymentStatus === 'paid' ? toIsoString(data.updatedAt) : undefined,
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'orders');
+  }
+}
+
+export async function createFirebaseOrder(
+  uid: string,
+  invitationId: string,
+  packageTier: PackageTierId
+): Promise<OrderRecord> {
+  const inv = await getFirebaseInvitation(invitationId);
+  const plan = PACKAGE_PLANS.find((p) => p.id === packageTier) || PACKAGE_PLANS[0];
+  const id = makeId('ord');
+  const gatewayOrderId = `omt_${id}`;
+
+  try {
+    await setDoc(doc(db, 'orders', id), {
+      id,
+      userId: uid,
+      invitationId: inv.id,
+      invitationSlug: inv.slug,
+      templateSlug: inv.templateSlug,
+      packageTier,
+      amount: Math.round(plan.price),
+      currency: 'INR',
+      paymentStatus: 'created',
+      paymentMode: 'test',
+      gatewayOrderId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id,
+      userId: uid,
+      userEmail: auth.currentUser?.email || '',
+      invitationId: inv.id,
+      invitationSlug: inv.slug,
+      templateSlug: inv.templateSlug,
+      packageTier,
+      amount: Math.round(plan.price),
+      currency: 'INR',
+      paymentStatus: 'created',
+      paymentMode: 'test',
+      gatewayOrderId,
+      createdAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `orders/${id}`);
+  }
+}
+
+// ---------- ADMIN OVERVIEW ----------
+export async function getFirebaseAdminOverview(): Promise<{
+  stats: AdminOverviewStats;
+  users: UserProfile[];
+  invitations: InvitationRecord[];
+  orders: OrderRecord[];
+  rsvps: RsvpRecord[];
+  enquiries: CustomEnquiryRecord[];
+  ratings: RatingRecord[];
+  feedback: FeedbackRecord[];
+  templates: TemplateConfig[];
+  siteContent: SiteContentConfig;
+  databaseEngine: 'firestore';
+}> {
+  try {
+    const [usersSnap, invSnap, ordersSnap, enqSnap, ratSnap, fbSnap, templates, siteContent] =
+      await Promise.all([
+        getDocs(query(collection(db, 'users'), limit(100))),
+        getDocs(query(collection(db, 'invitations'), limit(100))),
+        getDocs(query(collection(db, 'orders'), limit(100))),
+        getDocs(query(collection(db, 'enquiries'), orderBy('createdAt', 'desc'), limit(100))),
+        getDocs(query(collection(db, 'ratings'), orderBy('createdAt', 'desc'), limit(100))),
+        getDocs(query(collection(db, 'feedback'), orderBy('createdAt', 'desc'), limit(100))),
+        listFirebaseTemplatesMerged(),
+        getFirebaseSiteContent(),
+      ]);
+
+    const users: UserProfile[] = await Promise.all(
+      usersSnap.docs.map(async (d) => {
+        const data = d.data();
+        let email = '';
+        try {
+          const pSnap = await getDoc(doc(db, 'users', d.id, 'private', 'info'));
+          email = pSnap.exists() ? String(pSnap.data().email || '') : '';
+        } catch {
+          email = '';
+        }
+        return {
+          id: d.id,
+          fullName: String(data.fullName || 'Customer'),
+          email,
+          role: (data.role as UserProfile['role']) || 'customer',
+          status: (data.status as UserProfile['status']) || 'active',
+          emailVerified: Boolean(data.emailVerified),
+          createdAt: toIsoString(data.createdAt),
+        };
+      })
+    );
+
+    const invitations = invSnap.docs
+      .map((d) => mapInvitationDoc(d.id, d.data()))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+    const orders: OrderRecord[] = ordersSnap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          userId: String(data.userId || ''),
+          userEmail: users.find((u) => u.id === data.userId)?.email || '',
+          invitationId: String(data.invitationId || ''),
+          invitationSlug: String(data.invitationSlug || ''),
+          templateSlug: String(data.templateSlug || ''),
+          packageTier: (data.packageTier as PackageTierId) || 'basic',
+          amount: Number(data.amount || 0),
+          currency: 'INR' as const,
+          paymentStatus: (data.paymentStatus as OrderRecord['paymentStatus']) || 'created',
+          paymentMode: (data.paymentMode as OrderRecord['paymentMode']) || 'test',
+          gatewayOrderId: String(data.gatewayOrderId || ''),
+          gatewayPaymentId: data.gatewayPaymentId ? String(data.gatewayPaymentId) : undefined,
+          createdAt: toIsoString(data.createdAt),
+          paidAt: data.paymentStatus === 'paid' ? toIsoString(data.updatedAt) : undefined,
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const enquiries: CustomEnquiryRecord[] = enqSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        referenceCode: String(data.referenceCode || ''),
+        name: String(data.name || ''),
+        phone: String(data.phone || ''),
+        email: data.email ? String(data.email) : undefined,
+        weddingDate: data.weddingDate ? String(data.weddingDate) : undefined,
+        serviceType: (data.serviceType as CustomEnquiryService) || 'Custom Wedding Card',
+        language: (data.language as InvitationLanguage) || 'en',
+        preferredTheme: data.preferredTheme ? String(data.preferredTheme) : undefined,
+        budgetRange: data.budgetRange ? String(data.budgetRange) : undefined,
+        message: String(data.message || ''),
+        status: (data.status as CustomEnquiryStatus) || 'new',
+        createdAt: toIsoString(data.createdAt),
+        updatedAt: toIsoString(data.updatedAt),
+      };
+    });
+
+    const ratings: RatingRecord[] = ratSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        name: String(data.name || ''),
+        city: data.city ? String(data.city) : undefined,
+        eventType: data.eventType ? String(data.eventType) : undefined,
+        templateName: data.templateName ? String(data.templateName) : undefined,
+        rating: Number(data.rating || 5),
+        comment: String(data.comment || ''),
+        createdAt: toIsoString(data.createdAt),
+      };
+    });
+
+    const feedback: FeedbackRecord[] = fbSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        referenceCode: String(data.referenceCode || ''),
+        name: data.name ? String(data.name) : undefined,
+        email: data.email ? String(data.email) : undefined,
+        category: (data.category as FeedbackCategory) || 'General Feedback',
+        pageOrTemplate: data.pageOrTemplate ? String(data.pageOrTemplate) : undefined,
+        message: String(data.message || ''),
+        status: (data.status as FeedbackStatus) || 'new',
+        createdAt: toIsoString(data.createdAt),
+        updatedAt: toIsoString(data.updatedAt),
+      };
+    });
+
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'paid');
+    const publishedInvitations = invitations.filter((i) => i.status === 'published');
+
+    const stats: AdminOverviewStats = {
+      totalUsers: users.length,
+      totalInvitations: invitations.length,
+      publishedInvitations: publishedInvitations.length,
+      draftInvitations: invitations.filter((i) => i.status === 'draft').length,
+      totalOrders: orders.length,
+      paidOrders: paidOrders.length,
+      totalRevenue: paidOrders.reduce((acc, o) => acc + o.amount, 0),
+      totalRsvps: 0,
+      totalEnquiries: enquiries.length,
+      totalRatings: ratings.length,
+      totalFeedback: feedback.length,
+      conversionRate:
+        invitations.length > 0 ? Math.round((paidOrders.length / invitations.length) * 100) : 0,
+      templatePopularity: templates
+        .map((t) => ({
+          slug: t.slug,
+          name: t.name,
+          invitations: invitations.filter((i) => i.templateSlug === t.slug).length,
+          revenue: paidOrders
+            .filter((o) => o.templateSlug === t.slug)
+            .reduce((acc, o) => acc + o.amount, 0),
+        }))
+        .filter((item) => item.invitations > 0)
+        .sort((a, b) => b.invitations - a.invitations),
+      dailyActivity: [],
+    };
+
+    return {
+      stats,
+      users,
+      invitations,
+      orders,
+      rsvps: [],
+      enquiries,
+      ratings,
+      feedback,
+      templates,
+      siteContent,
+      databaseEngine: 'firestore',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admin-overview');
+  }
+}
+
+export async function updateFirebaseAdminUser(
+  id: string,
+  status: 'active' | 'suspended'
+): Promise<UserProfile> {
+  try {
+    await updateDoc(doc(db, 'users', id), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+    const snap = await getDoc(doc(db, 'users', id));
+    const data = snap.data() || {};
+    return {
+      id,
+      fullName: String(data.fullName || ''),
+      email: '',
+      role: (data.role as UserProfile['role']) || 'customer',
+      status,
+      emailVerified: Boolean(data.emailVerified),
+      createdAt: toIsoString(data.createdAt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${id}`);
+  }
+}
+
+export async function updateFirebaseAdminOrder(
+  id: string,
+  paymentStatus: OrderRecord['paymentStatus']
+): Promise<OrderRecord> {
+  try {
+    const orderRef = doc(db, 'orders', id);
+    await updateDoc(orderRef, {
+      paymentStatus,
+      updatedAt: serverTimestamp(),
+    });
+    const snap = await getDoc(orderRef);
+    const data = snap.data() || {};
+    if (paymentStatus === 'paid' && data.invitationId) {
+      await updateDoc(doc(db, 'invitations', String(data.invitationId)), {
+        isPaid: true,
+        packageTier: data.packageTier || 'premium',
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+    }
+    return {
+      id,
+      userId: String(data.userId || ''),
+      userEmail: '',
+      invitationId: String(data.invitationId || ''),
+      invitationSlug: String(data.invitationSlug || ''),
+      templateSlug: String(data.templateSlug || ''),
+      packageTier: (data.packageTier as PackageTierId) || 'basic',
+      amount: Number(data.amount || 0),
+      currency: 'INR',
+      paymentStatus,
+      paymentMode: (data.paymentMode as OrderRecord['paymentMode']) || 'test',
+      gatewayOrderId: String(data.gatewayOrderId || ''),
+      gatewayPaymentId: data.gatewayPaymentId ? String(data.gatewayPaymentId) : undefined,
+      createdAt: toIsoString(data.createdAt),
+      paidAt: paymentStatus === 'paid' ? toIsoString(data.updatedAt) : undefined,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${id}`);
+  }
+}

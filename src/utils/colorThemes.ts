@@ -63,20 +63,20 @@ export const WEDDING_COLOR_PRESETS: ColorThemePreset[] = [
     accentColor: '#C46D12',
   },
   {
-    id: 'midnight-sapphire',
-    name: 'Midnight Royal',
-    swatchLabel: 'Navy · Ivory · Gold',
-    backgroundColor: '#0F1B2E',
-    textColor: '#F4EFE4',
-    accentColor: '#D8B878',
+    id: 'peacock-sapphire',
+    name: 'Peacock Sapphire',
+    swatchLabel: 'Ivory · Sapphire · Gold',
+    backgroundColor: '#F3F6FA',
+    textColor: '#1A2B44',
+    accentColor: '#1F4E79',
   },
   {
-    id: 'obsidian-gold',
-    name: 'Obsidian Gold',
-    swatchLabel: 'Charcoal · Cream · Gold',
-    backgroundColor: '#141312',
-    textColor: '#F7F1E3',
-    accentColor: '#C9A45C',
+    id: 'heritage-emerald',
+    name: 'Heritage Emerald',
+    swatchLabel: 'Cream · Emerald · Gold',
+    backgroundColor: '#F5F4EE',
+    textColor: '#17342C',
+    accentColor: '#1B5E4B',
   },
 ];
 
@@ -278,8 +278,8 @@ export function flipLightDarkTheme(
     };
   }
   return {
-    backgroundColor: '#141317',
-    textColor: '#F5EFE3',
+    backgroundColor: '#4A1923',
+    textColor: '#F8F2E4',
     accentColor: normalizeHex(theme.accentColor),
   };
 }
