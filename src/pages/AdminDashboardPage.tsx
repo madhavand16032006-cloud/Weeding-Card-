@@ -384,25 +384,39 @@ export function AdminDashboardPage() {
 
             {tab === 'orders' && (
               <div className="overflow-x-auto border border-[#171717]/12 bg-white">
-                <table className="w-full min-w-[720px] text-left text-sm">
+                <table className="w-full min-w-[820px] text-left text-sm">
                   <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
                     <tr>
                       <th className="px-5 py-3">Gateway Order</th>
+                      <th className="px-5 py-3">Payment ID</th>
                       <th className="px-5 py-3">Customer</th>
-                      <th className="px-5 py-3">Slug</th>
+                      <th className="px-5 py-3">Mode</th>
                       <th className="px-5 py-3 text-right">Amount</th>
                       <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#171717]/10">
                     {orders
-                      .filter((o) => !q || o.userEmail.toLowerCase().includes(q) || o.invitationSlug.toLowerCase().includes(q))
+                      .filter(
+                        (o) =>
+                          !q ||
+                          o.userEmail.toLowerCase().includes(q) ||
+                          o.gatewayOrderId.toLowerCase().includes(q) ||
+                          (o.gatewayPaymentId || '').toLowerCase().includes(q) ||
+                          o.invitationSlug.toLowerCase().includes(q)
+                      )
                       .map((o) => (
                         <tr key={o.id}>
                           <td className="px-5 py-3 font-mono text-xs">{o.gatewayOrderId}</td>
-                          <td className="px-5 py-3 text-xs">{o.userEmail}</td>
-                          <td className="px-5 py-3 text-xs">/invite/{o.invitationSlug}</td>
-                          <td className="px-5 py-3 text-right tabular-nums text-xs">{formatINR(o.amount)}</td>
+                          <td className="px-5 py-3 font-mono text-xs text-[#171717]/65">
+                            {o.gatewayPaymentId || '—'}
+                          </td>
+                          <td className="px-5 py-3 text-xs">{o.userEmail || o.templateSlug}</td>
+                          <td className="px-5 py-3 text-xs capitalize">{o.paymentMode}</td>
+                          <td className="px-5 py-3 text-right tabular-nums text-xs font-medium">
+                            {formatINR(o.amount)}
+                          </td>
                           <td className="px-5 py-3 text-xs">
                             <select
                               value={o.paymentStatus}
@@ -417,6 +431,22 @@ export function AdminDashboardPage() {
                               <option value="failed">failed</option>
                               <option value="refunded">refunded</option>
                             </select>
+                          </td>
+                          <td className="px-5 py-3 text-right text-xs">
+                            {o.paymentStatus !== 'paid' ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await api.updateAdminOrder(o.id, 'paid');
+                                  void loadAdmin();
+                                }}
+                                className="bg-[#702C38] px-3 py-1.5 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
+                              >
+                                Approve &amp; Unlock
+                              </button>
+                            ) : (
+                              <span className="font-medium text-[#2A5842]">Unlocked</span>
+                            )}
                           </td>
                         </tr>
                       ))}

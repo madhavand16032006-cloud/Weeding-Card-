@@ -73,9 +73,13 @@ export function PublicInvitationPage() {
   if (error || !data) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F4EC] px-6 text-center">
-        <p className="text-xs tracking-[0.22em] uppercase text-[#702C38]">Invitation Unavailable</p>
+        <p className="text-xs tracking-[0.22em] uppercase text-[#702C38]">
+          {error.toLowerCase().includes('locked until payment') ? 'Payment Required' : 'Invitation Unavailable'}
+        </p>
         <h1 className="font-editorial mt-3 text-4xl font-medium text-[#171717] sm:text-5xl">
-          This invitation could not be found
+          {error.toLowerCase().includes('locked until payment')
+            ? 'This invitation link is locked'
+            : 'This invitation could not be found'}
         </h1>
         <p className="mt-3 max-w-md text-sm text-[#171717]/70">
           {error || 'The link may be unpublished or mistyped. Please verify the address shared by the family.'}

@@ -21,6 +21,7 @@ import type {
   TemplateConfig,
   UserProfile,
 } from '../types/index.ts';
+import { auth } from '../lib/firebase.ts';
 import {
   PACKAGE_PLANS,
   TEMPLATES_SEED,
@@ -284,8 +285,14 @@ export const api = {
       if (lookup.status === 'unpublished') {
         throw new Error('This wedding invitation is not published yet. Please check back once the couple publishes it.');
       }
+      if (lookup.status === 'payment_required') {
+        throw new Error('This wedding invitation link is locked until payment is completed.');
+      }
     } catch (err) {
-      if (err instanceof Error && err.message.includes('not published yet')) {
+      if (
+        err instanceof Error &&
+        (err.message.includes('not published yet') || err.message.includes('locked until payment'))
+      ) {
         throw err;
       }
       // Fall through cleanly if Firestore query is temporarily unreachable
@@ -423,9 +430,69 @@ export const api = {
     return apiRequest<{ orders: OrderRecord[] }>('/api/orders');
   },
 
-  createOrder: async (invitationId: string, packageTier: PackageTierId) => {
+  getPaymentConfig: () =>
+    apiRequest<{
+      enabled: boolean;
+      mode: 'razorpay' | 'setup_required';
+      keyId?: string;
+    }>('/api/payments/config'),
+
+  createRazorpayOrder: async (payload: {
+    invitationId: string;
+    templateSlug: string;
+    packageTier: PackageTierId;
+  }) => {
+    const headers: Record<string, string> = {};
+    if (activeFirebaseUid && auth.currentUser) {
+      const idToken = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    return apiRequest<{
+      razorpayOrderId: string;
+      razorpayKeyId: string;
+      amount: number;
+      currency: 'INR';
+      packageTier: PackageTierId;
+      receipt: string;
+    }>('/api/payments/razorpay/order', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  verifyRazorpayPayment: async (payload: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) => {
+    const headers: Record<string, string> = {};
+    if (activeFirebaseUid && auth.currentUser) {
+      const idToken = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    return apiRequest<{
+      verified: boolean;
+      gatewayOrderId: string;
+      gatewayPaymentId: string;
+    }>('/api/payments/razorpay/verify', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createOrder: async (
+    invitationId: string,
+    packageTier: PackageTierId,
+    options?: {
+      gatewayOrderId?: string;
+      gatewayPaymentId?: string;
+      paymentMode?: 'razorpay' | 'test';
+    }
+  ) => {
     if (activeFirebaseUid) {
-      const order = await createFirebaseOrder(activeFirebaseUid, invitationId, packageTier);
+      const order = await createFirebaseOrder(activeFirebaseUid, invitationId, packageTier, options);
       return { order };
     }
     return apiRequest<{ order: OrderRecord; razorpayKeyId?: string }>('/api/payments/orders', {

@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext.tsx';
 import { testConnection } from './lib/firebase.ts';
 import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
+import { CheckoutPreviewPage } from './pages/CheckoutPreviewPage.tsx';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage.tsx';
 import { EditorPage } from './pages/EditorPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
@@ -13,6 +14,7 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { PricingPage } from './pages/PricingPage.tsx';
 import { PublicInvitationPage } from './pages/PublicInvitationPage.tsx';
 import { RsvpDashboardPage } from './pages/RsvpDashboardPage.tsx';
+import { ShareLinkQrPage } from './pages/ShareLinkQrPage.tsx';
 import { TemplatePreviewPage } from './pages/TemplatePreviewPage.tsx';
 
 function AdminShortcutListener() {
@@ -56,6 +58,8 @@ export default function App() {
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/dashboard" element={<CustomerDashboardPage />} />
             <Route path="/editor/:id" element={<EditorPage />} />
+            <Route path="/checkout/:id" element={<CheckoutPreviewPage />} />
+            <Route path="/share/:id" element={<ShareLinkQrPage />} />
             <Route path="/rsvp/:id" element={<RsvpDashboardPage />} />
             <Route path="/invite/:slug" element={<PublicInvitationPage />} />
             <Route path="/admin" element={<AdminDashboardPage />} />

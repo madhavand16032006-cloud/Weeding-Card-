@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { createServer as createViteServer } from 'vite';
 import {
   PACKAGE_PLANS,
+  TEMPLATES_SEED,
   buildDemoContent,
   isFreeTemplateSlug,
 } from './src/config/templates.ts';
@@ -96,6 +97,7 @@ import {
   verifyHmacSignature,
   verifyPassword,
 } from './server/security.ts';
+import { verifyFirebaseIdToken } from './server/firebaseAuth.ts';
 
 interface AuthedRequest extends Request {
   user?: StoredUser;
@@ -140,6 +142,49 @@ const feedbackLimiter = createRateLimiter({
   max: 15,
   message: 'Too many feedback messages sent from this connection. Please try again shortly.',
 });
+
+const paymentLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 25,
+  message: 'Too many payment requests. Please wait a few minutes and try again.',
+});
+
+function resolveServerCheckoutAmount(
+  templateSlug: string,
+  packageTier: 'basic' | 'premium' | 'luxury' | 'custom'
+): { amount: number; effectiveTier: 'basic' | 'premium' | 'luxury' | 'custom'; templateName: string } | null {
+  const tpl = TEMPLATES_SEED.find((t) => t.slug === templateSlug);
+  if (!tpl) return null;
+  if (isFreeTemplateSlug(tpl.slug) || tpl.price <= 0) return null;
+  const plan = PACKAGE_PLANS.find((p) => p.id === packageTier);
+  if (plan && plan.price > tpl.price) {
+    return { amount: Math.round(plan.price), effectiveTier: plan.id, templateName: tpl.name };
+  }
+  return { amount: Math.round(tpl.price), effectiveTier: tpl.tier, templateName: tpl.name };
+}
+
+async function resolvePaymentCaller(req: Request): Promise<{ uid: string; email: string } | null> {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token.split('.').length === 3) {
+      try {
+        const fb = await verifyFirebaseIdToken(token);
+        if (fb && fb.uid) {
+          return { uid: fb.uid, email: fb.email };
+        }
+      } catch {
+        // Fall through to Express session check
+      }
+    }
+  }
+  const session = await resolveAuthenticatedUser(req);
+  if (session) {
+    if (session.viaCookie && !verifyCookieCsrf(req)) return null;
+    return { uid: session.user.id, email: session.user.email };
+  }
+  return null;
+}
 
 function setSessionCookie(res: Response, rawToken: string): void {
   res.cookie(SESSION_COOKIE_NAME, rawToken, {
@@ -757,6 +802,10 @@ async function bootstrapServer() {
         res.status(404).json({ error: 'Invitation not found or not published yet' });
         return;
       }
+      if (!isFreeTemplateSlug(inv.templateSlug) && !inv.isPaid) {
+        res.status(402).json({ error: 'This wedding invitation link is locked until payment is completed.' });
+        return;
+      }
       const tpl = await findTemplateBySlug(inv.templateSlug);
       if (!tpl) {
         res.status(404).json({ error: 'Invitation template unavailable' });
@@ -810,6 +859,10 @@ async function bootstrapServer() {
       const inv = await findInvitationBySlug(slug);
       if (!inv || inv.status !== 'published') {
         res.status(404).json({ error: 'Invitation is not accepting responses' });
+        return;
+      }
+      if (!isFreeTemplateSlug(inv.templateSlug) && !inv.isPaid) {
+        res.status(402).json({ error: 'This wedding invitation link is locked until payment is completed.' });
         return;
       }
       if (!inv.content.allowRsvp) {
@@ -944,7 +997,136 @@ async function bootstrapServer() {
     }
   });
 
-  // ---------- PAYMENTS (Razorpay + Server-Verified Test Mode) ----------
+  // ---------- PAYMENTS (Razorpay + Server-Verified Checkout) ----------
+  app.get('/api/payments/config', (_req, res) => {
+    const razorpay = getRazorpayConfig();
+    res.json({
+      enabled: razorpay.enabled,
+      mode: razorpay.enabled ? 'razorpay' : 'setup_required',
+      keyId: razorpay.enabled ? razorpay.keyId : undefined,
+    });
+  });
+
+  app.post('/api/payments/razorpay/order', paymentLimiter, async (req, res) => {
+    try {
+      const caller = await resolvePaymentCaller(req);
+      if (!caller) {
+        res.status(401).json({ error: 'Please sign in to start payment.' });
+        return;
+      }
+
+      const razorpay = getRazorpayConfig();
+      if (!razorpay.enabled) {
+        res.status(503).json({
+          error: 'Razorpay keys are not configured on the server yet.',
+          mode: 'setup_required',
+        });
+        return;
+      }
+
+      const invitationId =
+        typeof req.body?.invitationId === 'string' ? req.body.invitationId.trim().slice(0, 80) : '';
+      const templateSlug =
+        typeof req.body?.templateSlug === 'string' ? req.body.templateSlug.trim().slice(0, 80) : '';
+      const rawTier = req.body?.packageTier;
+      const packageTier: 'basic' | 'premium' | 'luxury' | 'custom' =
+        rawTier === 'premium' || rawTier === 'luxury' || rawTier === 'custom' ? rawTier : 'basic';
+
+      if (!invitationId || !templateSlug) {
+        res.status(400).json({ error: 'Missing invitation or template details.' });
+        return;
+      }
+
+      const pricing = resolveServerCheckoutAmount(templateSlug, packageTier);
+      if (!pricing) {
+        res.status(400).json({ error: 'This template is free or unavailable for payment.' });
+        return;
+      }
+
+      const receipt = `omt_${invitationId.replace(/[^a-zA-Z0-9]/g, '').slice(-10)}_${Date.now().toString(36)}`.slice(0, 40);
+      const auth = Buffer.from(`${razorpay.keyId}:${razorpay.keySecret}`).toString('base64');
+      const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: pricing.amount * 100,
+          currency: 'INR',
+          receipt,
+          notes: {
+            invitationId,
+            userId: caller.uid,
+            templateSlug,
+            packageTier: pricing.effectiveTier,
+          },
+        }),
+      });
+      if (!rpRes.ok) {
+        res.status(502).json({ error: 'Unable to reach Razorpay payment gateway. Check your Razorpay keys.' });
+        return;
+      }
+      const rpOrder = (await rpRes.json()) as { id?: string };
+      if (!rpOrder.id) {
+        res.status(502).json({ error: 'Razorpay returned an invalid order response.' });
+        return;
+      }
+
+      res.status(201).json({
+        razorpayOrderId: rpOrder.id,
+        razorpayKeyId: razorpay.keyId,
+        amount: pricing.amount,
+        currency: 'INR',
+        packageTier: pricing.effectiveTier,
+        receipt,
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to initialize Razorpay checkout.' });
+    }
+  });
+
+  app.post('/api/payments/razorpay/verify', paymentLimiter, async (req, res) => {
+    try {
+      const caller = await resolvePaymentCaller(req);
+      if (!caller) {
+        res.status(401).json({ error: 'Please sign in to verify payment.' });
+        return;
+      }
+      const razorpay = getRazorpayConfig();
+      if (!razorpay.enabled) {
+        res.status(503).json({ error: 'Razorpay keys are not configured on the server.' });
+        return;
+      }
+      const razorpayOrderId =
+        typeof req.body?.razorpayOrderId === 'string' ? req.body.razorpayOrderId.trim() : '';
+      const razorpayPaymentId =
+        typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId.trim() : '';
+      const razorpaySignature =
+        typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature.trim() : '';
+      if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        res.status(400).json({ error: 'Incomplete Razorpay payment verification details.' });
+        return;
+      }
+      const valid = verifyHmacSignature(
+        `${razorpayOrderId}|${razorpayPaymentId}`,
+        razorpaySignature,
+        razorpay.keySecret
+      );
+      if (!valid) {
+        res.status(400).json({ error: 'Payment signature verification failed.' });
+        return;
+      }
+      res.json({
+        verified: true,
+        gatewayOrderId: razorpayOrderId,
+        gatewayPaymentId: razorpayPaymentId,
+      });
+    } catch {
+      res.status(500).json({ error: 'Payment verification failed.' });
+    }
+  });
+
   app.get('/api/orders', requireAuth, async (req: AuthedRequest, res) => {
     try {
       const orders = await listOrders({ userId: req.user!.id });
@@ -966,13 +1148,14 @@ async function bootstrapServer() {
         res.status(404).json({ error: 'Invitation not found' });
         return;
       }
-      const plan = PACKAGE_PLANS.find((p) => p.id === parsed.data.packageTier);
-      if (!plan) {
-        res.status(400).json({ error: 'Invalid package tier' });
+      const pricing = resolveServerCheckoutAmount(inv.templateSlug, parsed.data.packageTier);
+      if (!pricing) {
+        res.status(400).json({ error: 'This template is free or invalid for checkout' });
         return;
       }
+      const plan = PACKAGE_PLANS.find((p) => p.id === pricing.effectiveTier) || PACKAGE_PLANS[0];
 
-      const amount = plan.price;
+      const amount = pricing.amount;
       const razorpay = getRazorpayConfig();
       let gatewayOrderId = `order_test_${crypto.randomBytes(6).toString('hex')}`;
       let paymentMode: 'razorpay' | 'test' = 'test';

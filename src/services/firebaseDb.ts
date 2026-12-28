@@ -20,6 +20,7 @@ import {
   PACKAGE_PLANS,
   TEMPLATES_SEED,
   buildDemoContent,
+  isFreeTemplateSlug,
 } from '../config/templates.ts';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -110,12 +111,39 @@ export function buildRatingSummary(ratings: RatingRecord[]): RatingSummary {
   };
 }
 
-function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) out[k] = v;
+function isFirestoreSentinel(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  if (value instanceof Timestamp) return true;
+  if ('_methodName' in value && typeof (value as { _methodName?: unknown })._methodName === 'string') {
+    return true;
   }
-  return out;
+  if ('toDate' in value && typeof (value as { toDate?: unknown }).toDate === 'function') {
+    return true;
+  }
+  return false;
+}
+
+function stripUndefinedDeep(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined).map(stripUndefinedDeep);
+  }
+  if (value && typeof value === 'object') {
+    if (isFirestoreSentinel(value)) return value;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = stripUndefinedDeep(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  return stripUndefinedDeep(obj) as Record<string, unknown>;
+}
+
+function toJsonSafeObject<T>(value: T): T {
+  return JSON.parse(JSON.stringify(stripUndefinedDeep(value))) as T;
 }
 
 // ---------- USERS & ADMINS ----------
@@ -749,6 +777,8 @@ export async function createFirebaseInvitation(
   }
 ): Promise<InvitationRecord> {
   const tpl = TEMPLATES_SEED.find((t) => t.slug === payload.templateSlug) || TEMPLATES_SEED[0];
+  const safeLanguage: InvitationLanguage = payload.language === 'ta' ? 'ta' : 'en';
+  const safeUid = clampString(uid || auth.currentUser?.uid || '', 128);
   const content = buildDemoContent(tpl.slug);
   if (payload.brideName) content.brideName = clampString(payload.brideName, 80);
   if (payload.groomName) content.groomName = clampString(payload.groomName, 80);
@@ -757,34 +787,37 @@ export async function createFirebaseInvitation(
   const id = makeId('inv');
   const slug = sanitizeSlug(`${content.groomName}-${content.brideName}-${id.slice(-4)}`);
   const theme: InvitationThemeConfig = {
-    backgroundColor: tpl.palette.background,
-    textColor: tpl.palette.text,
-    accentColor: tpl.palette.accent,
-    headingFont: payload.language === 'ta' ? 'tamil' : tpl.headingFont,
-    bodyFont: payload.language === 'ta' ? 'tamil' : tpl.bodyFont,
+    backgroundColor: tpl.palette.background || '#F8F4EC',
+    textColor: tpl.palette.text || '#171717',
+    accentColor: tpl.palette.accent || '#C8A464',
+    headingFont: safeLanguage === 'ta' ? 'tamil' : tpl.headingFont || 'cormorant',
+    bodyFont: safeLanguage === 'ta' ? 'tamil' : tpl.bodyFont || 'jakarta',
   };
 
   try {
-    await setDoc(doc(db, 'invitations', id), {
+    const cleanContent = toJsonSafeObject(content) as InvitationContent;
+    const cleanTheme = toJsonSafeObject(theme) as InvitationThemeConfig;
+    const invDoc = stripUndefined({
       id,
-      userId: uid,
-      templateId: tpl.id,
-      templateSlug: tpl.slug,
+      userId: safeUid,
+      templateId: String(tpl.id || 'tpl-01'),
+      templateSlug: String(tpl.slug || 'thirumana-mangalyam'),
       slug,
-      language: payload.language,
+      language: safeLanguage,
       status: 'draft',
       isPaid: false,
       packageTier: 'basic' as PackageTierId,
-      allowRsvp: Boolean(content.allowRsvp),
-      content,
-      theme,
+      allowRsvp: Boolean(cleanContent.allowRsvp),
+      content: cleanContent,
+      theme: cleanTheme,
       views: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    await setDoc(doc(db, 'invitations', id), invDoc);
     await setDoc(doc(db, 'slugs', slug), {
       slug,
-      ownerId: uid,
+      ownerId: safeUid,
       invitationId: id,
       status: 'draft',
       createdAt: serverTimestamp(),
@@ -792,16 +825,16 @@ export async function createFirebaseInvitation(
     const now = new Date().toISOString();
     return {
       id,
-      userId: uid,
-      templateId: tpl.id,
-      templateSlug: tpl.slug,
+      userId: safeUid,
+      templateId: String(tpl.id || 'tpl-01'),
+      templateSlug: String(tpl.slug || 'thirumana-mangalyam'),
       slug,
-      language: payload.language,
+      language: safeLanguage,
       status: 'draft',
       isPaid: false,
       packageTier: 'basic',
-      content,
-      theme,
+      content: cleanContent,
+      theme: cleanTheme,
       views: 0,
       createdAt: now,
       updatedAt: now,
@@ -813,13 +846,16 @@ export async function createFirebaseInvitation(
 
 export async function getFirebaseInvitation(id: string): Promise<InvitationRecord> {
   const path = `invitations/${id}`;
+  let snap;
   try {
-    const snap = await getDoc(doc(db, 'invitations', id));
-    if (!snap.exists()) throw new Error('Invitation not found.');
-    return mapInvitationDoc(snap.id, snap.data());
+    snap = await getDoc(doc(db, 'invitations', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
+  if (!snap.exists()) {
+    throw new Error('Invitation not found.');
+  }
+  return mapInvitationDoc(snap.id, snap.data());
 }
 
 export async function updateFirebaseInvitation(
@@ -847,10 +883,11 @@ export async function updateFirebaseInvitation(
     }
     if (patch.language) updateData.language = patch.language;
     if (patch.content) {
-      updateData.content = patch.content;
-      updateData.allowRsvp = Boolean(patch.content.allowRsvp);
+      const cleanPatchContent = toJsonSafeObject(patch.content);
+      updateData.content = cleanPatchContent;
+      updateData.allowRsvp = Boolean(cleanPatchContent.allowRsvp);
     }
-    if (patch.theme) updateData.theme = patch.theme;
+    if (patch.theme) updateData.theme = toJsonSafeObject(patch.theme);
 
     if (patch.slug && sanitizeSlug(patch.slug) !== current.slug) {
       const nextSlug = sanitizeSlug(patch.slug);
@@ -867,7 +904,7 @@ export async function updateFirebaseInvitation(
       updateData.slug = nextSlug;
     }
 
-    await updateDoc(doc(db, 'invitations', id), updateData);
+    await updateDoc(doc(db, 'invitations', id), stripUndefined(updateData));
     return await getFirebaseInvitation(id);
   } catch (error) {
     if (error instanceof Error && error.message.includes('Already claimed')) throw error;
@@ -883,6 +920,16 @@ export async function publishFirebaseInvitation(
   try {
     const current = await getFirebaseInvitation(id);
     const nextStatus = action === 'publish' ? 'published' : 'unpublished';
+    const isAdminEmail =
+      auth.currentUser?.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
+    if (
+      nextStatus === 'published' &&
+      !isFreeTemplateSlug(current.templateSlug) &&
+      !current.isPaid &&
+      !isAdminEmail
+    ) {
+      throw new Error('Please complete payment to publish and unlock the shareable link for this template.');
+    }
     const patch: Record<string, unknown> = {
       status: nextStatus,
       updatedAt: serverTimestamp(),
@@ -901,9 +948,14 @@ export async function publishFirebaseInvitation(
 export async function deleteFirebaseInvitation(id: string): Promise<void> {
   const path = `invitations/${id}`;
   try {
-    const current = await getFirebaseInvitation(id);
-    await deleteDoc(doc(db, 'invitations', id));
-    await deleteDoc(doc(db, 'slugs', current.slug)).catch(() => undefined);
+    const ref = doc(db, 'invitations', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const slug = typeof snap.data()?.slug === 'string' ? snap.data().slug : '';
+    await deleteDoc(ref);
+    if (slug) {
+      await deleteDoc(doc(db, 'slugs', slug)).catch(() => undefined);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -912,6 +964,7 @@ export async function deleteFirebaseInvitation(id: string): Promise<void> {
 export type PublicInvitationLookupResult =
   | { status: 'found'; invitation: PublicInvitationPayload }
   | { status: 'unpublished' }
+  | { status: 'payment_required' }
   | { status: 'invalid' }
   | { status: 'not_found' };
 
@@ -959,6 +1012,9 @@ export async function lookupPublicFirebaseInvitation(
     }
 
     const inv = mapInvitationDoc(docSnap.id, docSnap.data());
+    if (!isFreeTemplateSlug(inv.templateSlug) && !inv.isPaid) {
+      return { status: 'payment_required' };
+    }
     const tpl = TEMPLATES_SEED.find((t) => t.slug === inv.templateSlug) || TEMPLATES_SEED[0];
 
     // Fetch PII-free public wishes
@@ -1259,29 +1315,49 @@ export async function listMyFirebaseOrders(uid: string): Promise<OrderRecord[]> 
 export async function createFirebaseOrder(
   uid: string,
   invitationId: string,
-  packageTier: PackageTierId
+  packageTier: PackageTierId,
+  options?: {
+    gatewayOrderId?: string;
+    gatewayPaymentId?: string;
+    paymentMode?: 'razorpay' | 'test';
+  }
 ): Promise<OrderRecord> {
   const inv = await getFirebaseInvitation(invitationId);
-  const plan = PACKAGE_PLANS.find((p) => p.id === packageTier) || PACKAGE_PLANS[0];
+  const tpl = TEMPLATES_SEED.find((t) => t.slug === inv.templateSlug);
+  const plan = PACKAGE_PLANS.find((p) => p.id === packageTier);
+  const baseTemplatePrice = tpl && tpl.price > 0 ? Math.round(tpl.price) : 0;
+  const effectiveTier: PackageTierId =
+    plan && plan.price > baseTemplatePrice ? plan.id : tpl?.tier || packageTier || 'basic';
+  const amount =
+    plan && plan.price > baseTemplatePrice
+      ? Math.round(plan.price)
+      : baseTemplatePrice || Math.round(plan?.price || 499);
+
   const id = makeId('ord');
-  const gatewayOrderId = `omt_${id}`;
+  const gatewayOrderId = clampString(options?.gatewayOrderId || `omt_${id}`, 120);
+  const gatewayPaymentId = options?.gatewayPaymentId
+    ? clampString(options.gatewayPaymentId, 120)
+    : undefined;
+  const paymentMode: 'razorpay' | 'test' = options?.paymentMode === 'razorpay' ? 'razorpay' : 'test';
 
   try {
-    await setDoc(doc(db, 'orders', id), {
+    const orderDoc = stripUndefined({
       id,
       userId: uid,
       invitationId: inv.id,
       invitationSlug: inv.slug,
       templateSlug: inv.templateSlug,
-      packageTier,
-      amount: Math.round(plan.price),
+      packageTier: effectiveTier,
+      amount,
       currency: 'INR',
       paymentStatus: 'created',
-      paymentMode: 'test',
+      paymentMode,
       gatewayOrderId,
+      gatewayPaymentId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    await setDoc(doc(db, 'orders', id), orderDoc);
     return {
       id,
       userId: uid,
@@ -1289,12 +1365,13 @@ export async function createFirebaseOrder(
       invitationId: inv.id,
       invitationSlug: inv.slug,
       templateSlug: inv.templateSlug,
-      packageTier,
-      amount: Math.round(plan.price),
+      packageTier: effectiveTier,
+      amount,
       currency: 'INR',
       paymentStatus: 'created',
-      paymentMode: 'test',
+      paymentMode,
       gatewayOrderId,
+      gatewayPaymentId,
       createdAt: new Date().toISOString(),
     };
   } catch (error) {
@@ -1515,11 +1592,20 @@ export async function updateFirebaseAdminOrder(
     const snap = await getDoc(orderRef);
     const data = snap.data() || {};
     if (paymentStatus === 'paid' && data.invitationId) {
-      await updateDoc(doc(db, 'invitations', String(data.invitationId)), {
+      const invId = String(data.invitationId);
+      const invRef = doc(db, 'invitations', invId);
+      await updateDoc(invRef, {
         isPaid: true,
         packageTier: data.packageTier || 'premium',
+        status: 'published',
+        publishedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       }).catch(() => undefined);
+      if (data.invitationSlug) {
+        await updateDoc(doc(db, 'slugs', String(data.invitationSlug)), {
+          status: 'published',
+        }).catch(() => undefined);
+      }
     }
     return {
       id,

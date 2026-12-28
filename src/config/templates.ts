@@ -1718,9 +1718,9 @@ export function buildDemoContent(templateSlug: string): InvitationContent {
       venueAddress: '18 Khader Nawaz Khan Road, Chennai 600006',
       hashtag: '#AaribWedsZoya',
       events: [
-        { ...baseEvents[0], title: 'Mehendi & Qawwali', tamilTitle: undefined, venue: 'Courtyard Terrace' },
-        { ...baseEvents[1], title: 'Nikah Ceremony', tamilTitle: undefined, venue: 'Emerald Garden Hall', description: 'Sacred Nikah vows followed by prayers and sweet dates.' },
-        { ...baseEvents[2], title: 'Walima Reception', tamilTitle: undefined, venue: 'The Ballroom Pavilion' },
+        { ...baseEvents[0], title: 'Mehendi & Qawwali', tamilTitle: '', venue: 'Courtyard Terrace' },
+        { ...baseEvents[1], title: 'Nikah Ceremony', tamilTitle: '', venue: 'Emerald Garden Hall', description: 'Sacred Nikah vows followed by prayers and sweet dates.' },
+        { ...baseEvents[2], title: 'Walima Reception', tamilTitle: '', venue: 'The Ballroom Pavilion' },
       ],
     };
   }
@@ -1741,9 +1741,9 @@ export function buildDemoContent(templateSlug: string): InvitationContent {
       venueAddress: 'Cathedral Road, Gopalapuram, Chennai 600086',
       hashtag: '#DavidAndHannah',
       events: [
-        { ...baseEvents[0], title: 'Bridal Shower & Rehearsal', tamilTitle: undefined, venue: 'Olive Conservatory' },
-        { ...baseEvents[1], title: 'Holy Matrimony Service', tamilTitle: undefined, venue: 'St. George’s Cathedral', description: 'Wedding vows and blessing followed by choral music.' },
-        { ...baseEvents[2], title: 'Evening Banquet', tamilTitle: undefined, venue: 'The Verandah Lawn' },
+        { ...baseEvents[0], title: 'Bridal Shower & Rehearsal', tamilTitle: '', venue: 'Olive Conservatory' },
+        { ...baseEvents[1], title: 'Holy Matrimony Service', tamilTitle: '', venue: 'St. George’s Cathedral', description: 'Wedding vows and blessing followed by choral music.' },
+        { ...baseEvents[2], title: 'Evening Banquet', tamilTitle: '', venue: 'The Verandah Lawn' },
       ],
     };
   }

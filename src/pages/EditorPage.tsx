@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
+  Lock,
   MessageCircle,
   Monitor,
   Plus,
+  QrCode,
   Save,
   Smartphone,
   Trash2,
@@ -17,49 +20,24 @@ import {
 } from 'lucide-react';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
 import { QrCodeCard } from '../components/QrCodeCard.tsx';
-import { PACKAGE_PLANS, TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
+import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import { api, isFirebaseSessionActive } from '../services/api.ts';
+import { api } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
 import { getPublicInvitationUrl } from '../utils/shareUrl.ts';
 import type {
   InvitationEvent,
   InvitationLanguage,
   InvitationRecord,
-  PackageTierId,
   TemplateConfig,
 } from '../types/index.ts';
 import { buildWhatsappShareUrl, formatINR, formatReadableDate } from '../utils/format.ts';
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
-  }
-}
-
-function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
-      existing.addEventListener('error', () => resolve(false));
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
 
 type EditorTab = 'details' | 'events' | 'photos' | 'design' | 'sections';
 
 export function EditorPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
 
@@ -69,7 +47,9 @@ export function EditorPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<EditorTab>('details');
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('mobile');
-  const [mobilePanel, setMobilePanel] = useState<'edit' | 'preview' | 'publish'>('edit');
+  const [mobilePanel, setMobilePanel] = useState<'edit' | 'preview' | 'publish'>(
+    searchParams.get('panel') === 'publish' ? 'publish' : 'edit'
+  );
 
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved');
   const [slugInput, setSlugInput] = useState('');
@@ -80,11 +60,7 @@ export function EditorPage() {
   });
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // Payment gateway checkout state (templates 01-05 publish free; 06-50 show price & payment gateway)
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [selectedTier, setSelectedTier] = useState<PackageTierId>('premium');
-  const [paying, setPaying] = useState(false);
-  const [paymentError, setPaymentError] = useState('');
+  // Payment notice state (templates 01-05 publish free; 06-50 route to /checkout/:id then /share/:id)
   const [paymentNotice, setPaymentNotice] = useState('');
 
   const saveTimerRef = useRef<number | null>(null);
@@ -108,7 +84,6 @@ export function EditorPage() {
       .then((res) => {
         setInvitation(res.invitation);
         setSlugInput(res.invitation.slug);
-        setSelectedTier(res.invitation.packageTier || 'premium');
         initializedRef.current = true;
       })
       .catch((err) => {
@@ -280,99 +255,17 @@ export function EditorPage() {
     if (!invitation) return;
     await persistNow(invitation);
     if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug) && user?.role !== 'admin') {
-      setCheckoutOpen(true);
-      setPaymentError('');
+      navigate(`/checkout/${invitation.id}`);
       return;
     }
     try {
-      const res = await api.publishInvitation(
-        invitation.id,
-        invitation.status === 'published' ? 'unpublish' : 'publish'
-      );
-      setInvitation(res.invitation);
-      setPaymentNotice(
-        res.invitation.status === 'published'
-          ? 'Your invitation is now live!'
-          : 'Invitation unpublished.'
-      );
-    } catch (err) {
-      setPaymentNotice(err instanceof Error ? err.message : 'Unable to change status');
-    }
-  };
-
-  const handleProceedToPay = async () => {
-    if (!invitation) return;
-    setPaying(true);
-    setPaymentError('');
-    try {
-      const { order, razorpayKeyId } = await api.createOrder(invitation.id, selectedTier);
-
-      // 1. Live Razorpay payment gateway when backend returns a Razorpay Key ID
-      if (razorpayKeyId) {
-        const loaded = await loadRazorpayScript();
-        if (!loaded || !window.Razorpay) {
-          setPaymentError('Unable to load Razorpay payment gateway. Please check your internet connection and try again.');
-          return;
-        }
-        const plan = PACKAGE_PLANS.find((p) => p.id === selectedTier) || PACKAGE_PLANS[1];
-        const rzp = new window.Razorpay({
-          key: razorpayKeyId,
-          amount: order.amount * 100,
-          currency: order.currency || 'INR',
-          name: 'Omtecho Wedding Cards',
-          description: `${plan.name} Package — /invite/${invitation.slug}`,
-          order_id: order.gatewayOrderId,
-          prefill: {
-            name: user?.fullName || '',
-            email: user?.email || '',
-          },
-          theme: { color: '#702C38' },
-          handler: async (response: {
-            razorpay_payment_id?: string;
-            razorpay_signature?: string;
-          }) => {
-            try {
-              const verified = await api.verifyPayment({
-                orderId: order.id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              });
-              setInvitation(verified.invitation);
-              setCheckoutOpen(false);
-              setPaymentNotice('Payment successful! Your invitation is now live.');
-            } catch (err) {
-              setPaymentError(err instanceof Error ? err.message : 'Payment verification failed.');
-            }
-          },
-          modal: {
-            ondismiss: () => setPaying(false),
-          },
-        });
-        rzp.open();
-        return;
+      if (invitation.status !== 'published') {
+        const res = await api.publishInvitation(invitation.id, 'publish');
+        setInvitation(res.invitation);
       }
-
-      // 2. Firebase Spark Plan order created without server-side payment verification endpoint
-      if (isFirebaseSessionActive()) {
-        setCheckoutOpen(false);
-        setPaymentNotice(
-          `Order ${order.id} (${formatINR(order.amount)}) created. Complete Razorpay setup or contact omtecho.tech@gmail.com to activate publishing.`
-        );
-        return;
-      }
-
-      // 3. Express server-side verification fallback (when RAZORPAY_KEY_* are unset)
-      const verified = await api.verifyPayment({
-        orderId: order.id,
-        testOutcome: 'success',
-      });
-      setInvitation(verified.invitation);
-      setCheckoutOpen(false);
-      setPaymentNotice('Payment verified and invitation published!');
+      navigate(`/share/${invitation.id}`);
     } catch (err) {
-      setPaymentError(err instanceof Error ? err.message : 'Unable to start payment. Please try again.');
-    } finally {
-      setPaying(false);
+      setPaymentNotice(err instanceof Error ? err.message : 'Unable to publish invitation');
     }
   };
 
@@ -399,6 +292,8 @@ export function EditorPage() {
   const activeTemplate =
     templates.find((t) => t.slug === invitation.templateSlug) || templates[0];
   const isFreeTemplate = isFreeTemplateSlug(invitation.templateSlug);
+  const canShareLive = isFreeTemplate || invitation.isPaid || user?.role === 'admin';
+  const isLiveShareable = canShareLive && invitation.status === 'published';
   const liveUrl = getPublicInvitationUrl(invitation.slug);
   const whatsappUrl = buildWhatsappShareUrl(
     liveUrl,
@@ -450,13 +345,13 @@ export function EditorPage() {
             onClick={handlePublishClick}
             className="whitespace-nowrap bg-[#702C38] px-4 py-1.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28]"
           >
-            {invitation.status === 'published'
-              ? 'Published · Manage'
+            {invitation.status === 'published' && canShareLive
+              ? 'Get Link & QR'
               : invitation.isPaid || user?.role === 'admin'
-              ? 'Publish Live'
+              ? 'Publish & Get Link'
               : isFreeTemplate
               ? 'Publish Free'
-              : 'Pay & Publish'}
+              : 'Preview & Pay →'}
           </button>
         </div>
       </header>
@@ -472,7 +367,7 @@ export function EditorPage() {
               mobilePanel === p ? 'border-b-2 border-[#702C38] text-[#702C38]' : 'text-[#171717]/60'
             }`}
           >
-            {p}
+            {p === 'publish' ? (isLiveShareable ? 'Link & QR' : canShareLive ? 'Publish' : 'Pay & QR') : p}
           </button>
         ))}
       </div>
@@ -1069,30 +964,73 @@ export function EditorPage() {
             </div>
           </div>
 
+          {!isFreeTemplate && (
+            <div className="border border-[#D8B878]/50 bg-white p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#702C38]">
+                Publish Steps
+              </p>
+              <ol className="mt-2.5 space-y-2 text-xs">
+                <li className="flex items-center gap-2 text-[#2A5842]">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>1. Customize invitation details</span>
+                </li>
+                <li className={`flex items-center gap-2 ${canShareLive ? 'text-[#2A5842]' : 'font-semibold text-[#702C38]'}`}>
+                  {canShareLive ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>
+                    2. {canShareLive ? 'Payment completed' : `Pay ${formatINR(activeTemplate?.price || 499)} via Razorpay`}
+                  </span>
+                </li>
+                <li className={`flex items-center gap-2 ${isLiveShareable ? 'font-semibold text-[#2A5842]' : 'text-[#171717]/45'}`}>
+                  {isLiveShareable ? (
+                    <QrCode className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>3. {isLiveShareable ? 'Link & QR Code ready below' : 'Get share Link & QR Code'}</span>
+                </li>
+              </ol>
+            </div>
+          )}
+
           <div>
             <p className="text-xs font-semibold text-[#171717]/70">Unique Invitation URL</p>
-            <div className="mt-2 flex items-center border border-[#171717]/20 bg-white">
-              <span className="pl-2.5 text-[11px] text-[#171717]/50">/invite/</span>
-              <input
-                value={slugInput}
-                onChange={(e) => void handleCheckSlug(e.target.value)}
-                className="w-full py-2 pr-2 text-xs font-mono focus:outline-none"
-              />
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px]">
-              <span className={slugStatus.available ? 'text-emerald-700' : 'text-red-600'}>
-                {slugStatus.message}
-              </span>
-              {slugInput !== invitation.slug && slugStatus.available && (
-                <button
-                  type="button"
-                  onClick={() => void handleSaveSlug()}
-                  className="font-semibold text-[#702C38] underline"
-                >
-                  Apply URL
-                </button>
-              )}
-            </div>
+            {canShareLive ? (
+              <>
+                <div className="mt-2 flex items-center border border-[#171717]/20 bg-white">
+                  <span className="pl-2.5 text-[11px] text-[#171717]/50">/invite/</span>
+                  <input
+                    value={slugInput}
+                    onChange={(e) => void handleCheckSlug(e.target.value)}
+                    className="w-full py-2 pr-2 text-xs font-mono focus:outline-none"
+                  />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                  <span className={slugStatus.available ? 'text-emerald-700' : 'text-red-600'}>
+                    {slugStatus.message}
+                  </span>
+                  {slugInput !== invitation.slug && slugStatus.available && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveSlug()}
+                      className="font-semibold text-[#702C38] underline"
+                    >
+                      Apply URL
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2 flex items-start gap-2.5 border border-[#D8B878]/50 bg-white p-3.5 text-xs text-[#171717]/75">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#702C38]" />
+                <span>
+                  Your shareable link is locked until payment is completed. Customize and preview freely, then click <strong>Pay &amp; Publish</strong>.
+                </span>
+              </div>
+            )}
           </div>
 
           {paymentNotice && (
@@ -1117,7 +1055,7 @@ export function EditorPage() {
               </span>
             </div>
 
-            {invitation.status === 'published' && (
+            {isLiveShareable ? (
               <>
                 <a
                   href={liveUrl}
@@ -1150,7 +1088,19 @@ export function EditorPage() {
                   {copiedUrl ? 'Copied' : 'Copy Link'}
                 </button>
               </>
-            )}
+            ) : !canShareLive ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  await persistNow(invitation);
+                  navigate(`/checkout/${invitation.id}`);
+                }}
+                className="mt-2 inline-flex w-full items-center justify-center gap-1.5 bg-[#702C38] py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28]"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Preview &amp; Pay ({formatINR(activeTemplate?.price || 499)})
+              </button>
+            ) : null}
 
             <Link
               to={`/rsvp/${invitation.id}`}
@@ -1160,79 +1110,23 @@ export function EditorPage() {
             </Link>
           </div>
 
-          <QrCodeCard
-            url={liveUrl}
-            coupleLabel={`${invitation.content.groomName.split(' ')[0]} & ${invitation.content.brideName.split(' ')[0]}`}
-            dateLabel={formatReadableDate(invitation.content.weddingDate)}
-          />
+          {isLiveShareable ? (
+            <QrCodeCard
+              url={liveUrl}
+              coupleLabel={`${invitation.content.groomName.split(' ')[0]} & ${invitation.content.brideName.split(' ')[0]}`}
+              dateLabel={formatReadableDate(invitation.content.weddingDate)}
+            />
+          ) : !canShareLive ? (
+            <div className="border border-dashed border-[#171717]/20 bg-white/70 p-4 text-center">
+              <QrCode className="mx-auto h-6 w-6 text-[#171717]/30" />
+              <p className="mt-2 text-xs font-medium text-[#171717]/70">QR Code Locked</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#171717]/55">
+                Complete payment in Step 2 to unlock your shareable Link &amp; downloadable QR Code card.
+              </p>
+            </div>
+          ) : null}
         </aside>
       </div>
-
-      {/* Payment Gateway Checkout Modal (for Templates 06-50) */}
-      {checkoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-lg border border-[#D8B878]/50 bg-[#F8F4EC] p-7 text-[#171717]">
-            <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-              Razorpay Payment Gateway
-            </p>
-            <h2 className="font-editorial mt-2 text-3xl font-medium">
-              Publish /invite/{invitation.slug}
-            </h2>
-            <p className="mt-2 text-xs text-[#171717]/72">
-              {activeTemplate?.name || invitation.templateSlug} ({formatINR(activeTemplate?.price || 499)}) — select a package below to complete payment and publish your wedding invitation.
-            </p>
-
-            <div className="mt-5 grid gap-2.5">
-              {PACKAGE_PLANS.slice(0, 3).map((plan) => (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => setSelectedTier(plan.id)}
-                  className={`flex items-center justify-between border px-4 py-3 text-left transition-colors ${
-                    selectedTier === plan.id
-                      ? 'border-[#702C38] bg-white'
-                      : 'border-[#171717]/15 bg-white/60 hover:border-[#702C38]/50'
-                  }`}
-                >
-                  <div>
-                    <p className="text-sm font-semibold">{plan.name}</p>
-                    <p className="text-xs text-[#171717]/60">{plan.audience}</p>
-                  </div>
-                  <span className="tabular-nums text-base font-semibold">{formatINR(plan.price)}</span>
-                </button>
-              ))}
-            </div>
-
-            {paymentError && (
-              <p className="mt-4 border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
-                {paymentError}
-              </p>
-            )}
-
-            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setCheckoutOpen(false)}
-                className="border border-[#171717]/20 bg-white px-4 py-2.5 text-xs font-medium hover:border-[#171717]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={paying}
-                onClick={() => void handleProceedToPay()}
-                className="bg-[#702C38] px-6 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
-              >
-                {paying
-                  ? 'Opening Payment...'
-                  : `Pay ${formatINR(
-                      (PACKAGE_PLANS.find((p) => p.id === selectedTier) || PACKAGE_PLANS[1]).price
-                    )} & Publish`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

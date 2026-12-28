@@ -362,10 +362,26 @@ service cloud.firestore {
       allow delete: if isVerified() && isValidSlug(slug) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
+    function isFreeTemplateSlug(slug) {
+      return slug in [
+        'thirumana-mangalyam',
+        'maharaja-royale',
+        'floral-romance',
+        'eternal-elegance',
+        'divine-blessings'
+      ];
+    }
+
+    function isPubliclyUnlocked(data) {
+      return data.status == 'published' && (
+        data.isPaid == true || isFreeTemplateSlug(data.templateSlug)
+      );
+    }
+
     // ---------- Wedding Invitations ----------
     match /invitations/{invitationId} {
       allow get: if isValidId(invitationId) && (
-        existing().status == 'published'
+        isPubliclyUnlocked(existing())
         || (isSignedIn() && existing().userId == request.auth.uid)
         || isAdmin()
       );
@@ -375,6 +391,7 @@ service cloud.firestore {
       allow create: if isVerified() && isValidId(invitationId) && isValidInvitation(incoming())
         && incoming().id == invitationId
         && incoming().userId == request.auth.uid
+        && incoming().status == 'draft'
         && incoming().isPaid == false
         && incoming().views == 0
         && incoming().createdAt == request.time
@@ -384,20 +401,25 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && (
-          // Action: Public view increment on published invitations
+          // Action: Public view increment on unlocked published invitations
           (
-            existing().status == 'published'
+            isPubliclyUnlocked(existing())
             && incoming().views == existing().views + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['views'])
           )
           // Action: Admin update
           || (isAdmin() && incoming().updatedAt == request.time)
-          // Action: Owner edits content/theme/slug/status (cannot self-mark isPaid)
+          // Action: Owner edits content/theme/slug/status (cannot self-mark isPaid or publish paid template before payment)
           || (
             isVerified()
             && existing().userId == request.auth.uid
             && incoming().isPaid == existing().isPaid
             && incoming().packageTier == existing().packageTier
+            && (
+              incoming().status != 'published'
+              || incoming().isPaid == true
+              || isFreeTemplateSlug(incoming().templateSlug)
+            )
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'templateId', 'templateSlug', 'slug', 'language', 'status',

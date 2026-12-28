@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExternalLink, LogOut, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { ExternalLink, Lock, LogOut, Pencil, Plus, QrCode, Trash2, Users } from 'lucide-react';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
+import { isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import type { InvitationRecord, OrderRecord } from '../types/index.ts';
@@ -23,6 +24,7 @@ export function CustomerDashboardPage() {
   const [error, setError] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -44,11 +46,16 @@ export function CustomerDashboardPage() {
   }, [user]);
 
   const handleDelete = async (inv: InvWithSummary) => {
+    if (deletingId === inv.id) return;
+    setDeletingId(inv.id);
+    setError('');
     try {
       await api.deleteInvitation(inv.id);
       setInvitations((prev) => prev.filter((x) => x.id !== inv.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete invitation');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -177,7 +184,10 @@ export function CustomerDashboardPage() {
             </div>
           ) : (
             <div className="mt-8 grid gap-6 md:grid-cols-2">
-              {invitations.map((inv) => (
+              {invitations.map((inv) => {
+                const isUnlocked = isFreeTemplateSlug(inv.templateSlug) || inv.isPaid || user?.role === 'admin';
+                const isLiveUnlocked = isUnlocked && inv.status === 'published';
+                return (
                 <article
                   key={inv.id}
                   className="flex flex-col justify-between border border-[#171717]/12 bg-white p-6"
@@ -196,7 +206,16 @@ export function CustomerDashboardPage() {
                         {formatShortDate(inv.content.weddingDate)}
                       </span>
                     </div>
-                    <p className="mt-2 font-mono text-xs text-[#702C38]">/invite/{inv.slug}</p>
+                    {isLiveUnlocked ? (
+                      <p className="mt-2 font-mono text-xs text-[#702C38]">/invite/{inv.slug}</p>
+                    ) : !isUnlocked ? (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#702C38]">
+                        <Lock className="h-3 w-3" />
+                        Share link locked until payment
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-xs text-[#171717]/50">Draft — publish to get your live link</p>
+                    )}
                     <p className="mt-3 text-xs text-[#171717]/65 tabular-nums">
                       {inv.views || 0} views · {inv.rsvpSummary.totalResponses} RSVP responses ·{' '}
                       {inv.rsvpSummary.confirmedGuests} confirmed guests
@@ -211,6 +230,15 @@ export function CustomerDashboardPage() {
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
                     </Link>
+                    {!isUnlocked && (
+                      <Link
+                        to={`/checkout/${inv.id}`}
+                        className="inline-flex items-center gap-1.5 bg-[#702C38] px-4 py-2 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        Preview &amp; Pay
+                      </Link>
+                    )}
                     <Link
                       to={`/rsvp/${inv.id}`}
                       className="inline-flex items-center gap-1.5 border border-[#171717]/20 px-4 py-2 text-xs font-medium text-[#171717] hover:border-[#171717]"
@@ -218,28 +246,39 @@ export function CustomerDashboardPage() {
                       <Users className="h-3.5 w-3.5" />
                       RSVPs
                     </Link>
-                    {inv.status === 'published' && (
-                      <a
-                        href={`/invite/${inv.slug}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 border border-[#171717]/20 px-4 py-2 text-xs font-medium text-[#171717] hover:border-[#171717]"
-                      >
-                        Open
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                    {isLiveUnlocked && (
+                      <>
+                        <Link
+                          to={`/share/${inv.id}`}
+                          className="inline-flex items-center gap-1.5 bg-[#702C38] px-4 py-2 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          Link &amp; QR
+                        </Link>
+                        <a
+                          href={`/invite/${inv.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 border border-[#171717]/20 px-4 py-2 text-xs font-medium text-[#171717] hover:border-[#171717]"
+                        >
+                          Open
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </>
                     )}
                     <button
                       type="button"
+                      disabled={deletingId === inv.id}
                       onClick={() => void handleDelete(inv)}
-                      className="ml-auto inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
+                      className="ml-auto inline-flex items-center gap-1 text-xs text-red-600 hover:underline disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Delete
+                      {deletingId === inv.id ? 'Deleting...' : 'Delete'}
                     </button>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )
         ) : tab === 'orders' ? (
@@ -262,7 +301,13 @@ export function CustomerDashboardPage() {
                   {orders.map((ord) => (
                     <tr key={ord.id}>
                       <td className="px-5 py-3 font-mono text-xs">{ord.gatewayOrderId}</td>
-                      <td className="px-5 py-3 text-xs">/invite/{ord.invitationSlug}</td>
+                      <td className="px-5 py-3 text-xs">
+                        {ord.paymentStatus === 'paid' ? (
+                          `/invite/${ord.invitationSlug}`
+                        ) : (
+                          <span className="text-[#171717]/45">Locked until paid</span>
+                        )}
+                      </td>
                       <td className="px-5 py-3 text-xs capitalize">{ord.packageTier}</td>
                       <td className="px-5 py-3 text-right tabular-nums text-xs font-medium">
                         {formatINR(ord.amount)}
