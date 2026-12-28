@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Mail, Send, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Mail, Send } from 'lucide-react';
 import { api } from '../services/api.ts';
 import type {
   CustomEnquiryRecord,
@@ -10,39 +10,10 @@ import type {
 const SERVICE_OPTIONS: Array<{
   id: CustomEnquiryService;
   label: string;
-  note: string;
 }> = [
-  {
-    id: 'Custom Wedding Card',
-    label: 'Custom Card',
-    note: 'Unique digital card, custom colours & opening motion',
-  },
-  {
-    id: 'Full Wedding Website',
-    label: 'Wedding Website',
-    note: 'Multi-event website, gallery, RSVP & unique link',
-  },
-  {
-    id: 'Card + Website Suite',
-    label: 'Full Suite',
-    note: 'One-of-a-kind animated card + dedicated wedding website',
-  },
-];
-
-const COLOUR_DIRECTIONS = [
-  { id: 'Royal Maroon & Gold', bg: '#702C38', accent: '#D8B878' },
-  { id: 'Temple Sandal & Bronze', bg: '#8B4A1E', accent: '#E6C27A' },
-  { id: 'Peacock Emerald & Zari', bg: '#0F5E53', accent: '#D8B878' },
-  { id: 'Kanchi Crimson & Silk', bg: '#A61C3C', accent: '#F2CA7A' },
-  { id: 'Lotus Rose & Ivory', bg: '#B55374', accent: '#F8D8DC' },
-  { id: 'Midnight Sapphire', bg: '#13243E', accent: '#DFBE7E' },
-];
-
-const BUDGET_OPTIONS = [
-  '₹1,500 – ₹3,000',
-  '₹3,000 – ₹6,000',
-  '₹6,000 – ₹12,000',
-  'Discuss with Studio',
+  { id: 'Custom Wedding Card', label: 'Custom Card' },
+  { id: 'Full Wedding Website', label: 'Wedding Website' },
+  { id: 'Card + Website Suite', label: 'Both' },
 ];
 
 const STUDIO_EMAIL = 'omtecho.tech@gmail.com';
@@ -50,13 +21,14 @@ const STUDIO_EMAIL = 'omtecho.tech@gmail.com';
 export function CustomEnquirySection() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [weddingDate, setWeddingDate] = useState('');
-  const [serviceType, setServiceType] = useState<CustomEnquiryService>('Card + Website Suite');
-  const [language, setLanguage] = useState<InvitationLanguage>('ta');
-  const [preferredTheme, setPreferredTheme] = useState(COLOUR_DIRECTIONS[0].id);
-  const [budgetRange, setBudgetRange] = useState(BUDGET_OPTIONS[1]);
+  const [serviceType, setServiceType] = useState<CustomEnquiryService>('Custom Wedding Card');
   const [message, setMessage] = useState('');
+
+  // Optional fields collapsed by default to keep enquiry quick and simple
+  const [showMore, setShowMore] = useState(false);
+  const [weddingDate, setWeddingDate] = useState('');
+  const [email, setEmail] = useState('');
+  const [language, setLanguage] = useState<InvitationLanguage>('ta');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -66,22 +38,38 @@ export function CustomEnquirySection() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    const cleanMessage = message.trim();
+
+    if (cleanName.length < 2) {
+      setError('Please enter your name.');
+      return;
+    }
+    if (cleanPhone.length < 7) {
+      setError('Please enter a valid phone or WhatsApp number.');
+      return;
+    }
+    if (cleanMessage.length < 5) {
+      setError('Please write a short message about what you need.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await api.submitEnquiry({
-        name: name.trim(),
-        phone: phone.trim(),
+        name: cleanName,
+        phone: cleanPhone,
         email: email.trim() || undefined,
         weddingDate: weddingDate || undefined,
         serviceType,
         language,
-        preferredTheme,
-        budgetRange,
-        message: message.trim(),
+        message: cleanMessage,
       });
       setSubmitted(res.enquiry);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send enquiry. Please try again.');
+      setError(err instanceof Error ? err.message : 'Could not send enquiry. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -91,32 +79,32 @@ export function CustomEnquirySection() {
     setSubmitted(null);
     setName('');
     setPhone('');
-    setEmail('');
-    setWeddingDate('');
     setMessage('');
+    setWeddingDate('');
+    setEmail('');
+    setLanguage('ta');
+    setShowMore(false);
     setError('');
     setCopiedRef(false);
   };
 
   const buildMailtoHref = (record: CustomEnquiryRecord) => {
     const subject = encodeURIComponent(
-      `Custom Wedding Enquiry (${record.referenceCode}) — ${record.serviceType}`
+      `Custom Enquiry (${record.referenceCode}) — ${record.serviceType}`
     );
     const body = encodeURIComponent(
       [
-        `Reference: ${record.referenceCode}`,
+        `Ref: ${record.referenceCode}`,
         `Name: ${record.name}`,
         `Phone / WhatsApp: ${record.phone || '-'}`,
-        `Email: ${record.email || '-'}`,
-        `Wedding Date: ${record.weddingDate || 'To be decided'}`,
-        `Requirement: ${record.serviceType}`,
-        `Preferred Language: ${record.language.toUpperCase()}`,
-        `Colour Direction: ${record.preferredTheme || 'Open to suggestions'}`,
-        `Budget Range: ${record.budgetRange || '-'}`,
+        record.email ? `Email: ${record.email}` : '',
+        record.weddingDate ? `Wedding Date: ${record.weddingDate}` : '',
+        `Need: ${record.serviceType}`,
         '',
-        'Details:',
         record.message,
-      ].join('\n')
+      ]
+        .filter(Boolean)
+        .join('\n')
     );
     return `mailto:${STUDIO_EMAIL}?subject=${subject}&body=${body}`;
   };
@@ -124,99 +112,53 @@ export function CustomEnquirySection() {
   return (
     <section
       id="custom-enquiry"
-      className="relative overflow-hidden border-t border-[#D8B878]/45 bg-[#5E1F2B] py-14 text-[#F8F4EC]"
+      className="relative overflow-hidden border-t border-[#D8B878]/45 bg-[#5E1F2B] py-12 text-[#F8F4EC]"
     >
-      {/* Subtle architectural hairline accents */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#D8B878]/80 to-transparent" />
-      <div className="pointer-events-none absolute -right-24 top-12 h-64 w-64 rounded-full bg-[#D8B878]/15 blur-3xl" />
 
-      <div className="relative mx-auto max-w-[1280px] px-6 lg:px-10">
+      <div className="relative mx-auto max-w-[1160px] px-6 lg:px-10">
         <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-          {/* Left Editorial Pitch Column */}
+          {/* Short, welcoming intro */}
           <div className="lg:col-span-5">
-            <p className="inline-flex items-center gap-2 text-xs font-medium tracking-[0.22em] uppercase text-[#D8B878]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Bespoke Commission Studio
+            <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#D8B878]">
+              Custom Design
             </p>
-            <h2 className="font-editorial mt-3 text-[clamp(2rem,3.4vw,3rem)] font-medium leading-[1.08] text-[#FCFAF6]">
-              Want a fully customised wedding card &amp; website?
+            <h2 className="font-editorial mt-2 text-[clamp(2rem,3.4vw,2.9rem)] font-medium leading-[1.08] text-[#FCFAF6]">
+              Need a custom wedding card?
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#F8F4EC]/75">
-              One-of-a-kind wedding invitations and complete wedding websites built exclusively
-              around your story, venue, traditions, and colour palette.
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#F8F4EC]/78">
+              Send us your name, number, and a short note. Our team will get back to you quickly
+              with ideas and pricing.
             </p>
 
-            {/* What's crafted uniquely */}
-            <div className="mt-5 space-y-2.5 border-t border-[#D8B878]/25 pt-4">
-              {[
-                {
-                  num: '01',
-                  title: 'Exclusive artwork & custom colours',
-                  desc: 'Temple doors, crests, and decor-matched themes made only for your wedding.',
-                },
-                {
-                  num: '02',
-                  title: 'Full interactive wedding website',
-                  desc: 'Opening animation, multi-event schedule, gallery, maps & live RSVP.',
-                },
-                {
-                  num: '03',
-                  title: 'Direct remote collaboration',
-                  desc: 'Fast previews in Tamil, English & 4 more Indian scripts.',
-                },
-              ].map((item) => (
-                <div key={item.num} className="flex gap-3">
-                  <span className="font-editorial text-lg font-medium text-[#D8B878] tabular-nums">
-                    {item.num}
-                  </span>
-                  <div>
-                    <h3 className="text-xs font-semibold text-[#FCFAF6]">{item.title}</h3>
-                    <p className="text-[11px] leading-snug text-[#F8F4EC]/62">{item.desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Direct studio contact card */}
-            <div className="mt-5 border border-[#D8B878]/30 bg-white/[0.04] px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[10px] font-medium tracking-[0.16em] uppercase text-[#D8B878]">
-                  Remote Studio Desk
-                </span>
-                <a
-                  href={`mailto:${STUDIO_EMAIL}`}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FCFAF6] hover:text-[#D8B878] transition-colors"
-                >
-                  <Mail className="h-3.5 w-3.5 text-[#D8B878]" />
-                  {STUDIO_EMAIL}
-                </a>
-              </div>
-            </div>
+            <a
+              href={`mailto:${STUDIO_EMAIL}`}
+              className="mt-5 inline-flex items-center gap-2 border border-[#D8B878]/35 bg-white/[0.05] px-4 py-2.5 text-xs font-medium text-[#FCFAF6] transition-colors hover:border-[#D8B878] hover:text-[#D8B878]"
+            >
+              <Mail className="h-3.5 w-3.5 text-[#D8B878]" />
+              {STUDIO_EMAIL}
+            </a>
           </div>
 
-          {/* Right Interactive Enquiry Sheet */}
+          {/* Simple 4-field enquiry form */}
           <div className="lg:col-span-7">
-            <div className="border border-[#D8B878]/40 bg-[#F8F4EC] p-5 text-[#171717] shadow-2xl sm:p-6">
+            <div className="border border-[#D8B878]/40 bg-[#F8F4EC] p-5 text-[#171717] shadow-xl sm:p-6">
               {submitted ? (
-                <div className="py-8 text-center">
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#702C38] text-[#F8F4EC]">
-                    <Check className="h-7 w-7" />
+                <div className="py-6 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#702C38] text-[#F8F4EC]">
+                    <Check className="h-6 w-6" />
                   </div>
-                  <p className="mt-5 text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-                    Enquiry Received
-                  </p>
-                  <h3 className="font-editorial mt-2 text-3xl font-medium text-[#171717] sm:text-4xl">
-                    Thank you, {submitted.name}
+                  <h3 className="font-editorial mt-4 text-3xl font-medium text-[#171717]">
+                    Thank you, {submitted.name}!
                   </h3>
-                  <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-[#171717]/72">
-                    Your bespoke request for a <strong>{submitted.serviceType}</strong> has been
-                    saved with our studio. We will reach out shortly with custom concepts and
-                    pricing.
+                  <p className="mx-auto mt-2 max-w-sm text-sm text-[#171717]/72">
+                    Your enquiry has been sent. We will contact you soon on{' '}
+                    <strong>{submitted.phone}</strong>.
                   </p>
 
-                  <div className="mx-auto mt-6 inline-flex items-center gap-3 border border-[#171717]/15 bg-white px-4 py-2.5">
+                  <div className="mx-auto mt-5 inline-flex items-center gap-2.5 border border-[#171717]/15 bg-white px-4 py-2">
                     <span className="text-[11px] uppercase tracking-wider text-[#171717]/55">
-                      Ref ID
+                      Ref
                     </span>
                     <span className="font-mono text-sm font-semibold text-[#171717]">
                       {submitted.referenceCode}
@@ -235,72 +177,36 @@ export function CustomEnquirySection() {
                     </button>
                   </div>
 
-                  <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     <a
                       href={buildMailtoHref(submitted)}
-                      className="inline-flex items-center gap-2 bg-[#702C38] px-6 py-3 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
+                      className="inline-flex items-center gap-2 border border-[#171717]/20 bg-white px-5 py-2.5 text-xs font-semibold text-[#171717] transition-colors hover:border-[#702C38]"
                     >
-                      <Mail className="h-3.5 w-3.5" />
-                      Also Send via Email
+                      <Mail className="h-3.5 w-3.5 text-[#702C38]" />
+                      Email Copy
                     </a>
                     <button
                       type="button"
                       onClick={resetForm}
-                      className="border border-[#171717]/25 bg-white px-6 py-3 text-xs font-semibold tracking-wider uppercase text-[#171717] transition-colors hover:border-[#171717]"
+                      className="bg-[#702C38] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
                     >
-                      Send Another Enquiry
+                      Send Another
                     </button>
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-5">
-                  <div className="border-b border-[#171717]/12 pb-4">
-                    <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#702C38]">
-                      Custom Design Request
-                    </p>
-                    <h3 className="font-editorial mt-1 text-3xl font-medium text-[#171717]">
-                      Tell us about your dream invitation
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="font-editorial text-2xl font-medium text-[#171717] sm:text-3xl">
+                      Send Enquiry
                     </h3>
+                    <span className="text-[11px] text-[#171717]/55">Free · No payment</span>
                   </div>
 
-                  {/* Service Type Picker */}
-                  <div>
-                    <span className="mb-2 block text-xs font-medium text-[#171717]/75">
-                      What would you like us to create?
-                    </span>
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      {SERVICE_OPTIONS.map((opt) => {
-                        const active = serviceType === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setServiceType(opt.id)}
-                            className={`border px-3.5 py-3 text-left transition-colors ${
-                              active
-                                ? 'border-[#702C38] bg-[#702C38] text-[#F8F4EC]'
-                                : 'border-[#171717]/15 bg-white text-[#171717] hover:border-[#702C38]/50'
-                            }`}
-                          >
-                            <p className="text-xs font-semibold">{opt.label}</p>
-                            <p
-                              className={`mt-1 text-[11px] leading-snug ${
-                                active ? 'text-[#F8F4EC]/80' : 'text-[#171717]/55'
-                              }`}
-                            >
-                              {opt.note}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Name & Phone */}
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="enq-name" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                        Your Name / Couple Names *
+                      <label htmlFor="enq-name" className="mb-1 block text-xs font-medium text-[#171717]/80">
+                        Your Name *
                       </label>
                       <input
                         id="enq-name"
@@ -312,12 +218,13 @@ export function CustomEnquirySection() {
                       />
                     </div>
                     <div>
-                      <label htmlFor="enq-phone" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                        Phone / WhatsApp Number *
+                      <label htmlFor="enq-phone" className="mb-1 block text-xs font-medium text-[#171717]/80">
+                        Phone / WhatsApp *
                       </label>
                       <input
                         id="enq-phone"
                         required
+                        type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="+91 98XXX XXXXX"
@@ -326,111 +233,34 @@ export function CustomEnquirySection() {
                     </div>
                   </div>
 
-                  {/* Email, Date & Language */}
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div>
-                      <label htmlFor="enq-email" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                        Email Address
-                      </label>
-                      <input
-                        id="enq-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="w-full border border-[#171717]/20 bg-white px-3.5 py-2.5 text-sm focus:border-[#702C38] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="enq-date" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                        Wedding Date
-                      </label>
-                      <input
-                        id="enq-date"
-                        type="date"
-                        value={weddingDate}
-                        onChange={(e) => setWeddingDate(e.target.value)}
-                        className="w-full border border-[#171717]/20 bg-white px-3.5 py-2.5 text-sm focus:border-[#702C38] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="enq-lang" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                        Preferred Language
-                      </label>
-                      <select
-                        id="enq-lang"
-                        value={language}
-                        onChange={(e) => setLanguage(e.target.value as InvitationLanguage)}
-                        className="w-full border border-[#171717]/20 bg-white px-3 py-2.5 text-sm focus:border-[#702C38] focus:outline-none"
-                      >
-                        <option value="ta">தமிழ் (Tamil + English)</option>
-                        <option value="en">English</option>
-                        <option value="hi">हिन्दी (Hindi)</option>
-                        <option value="te">తెలుగు (Telugu)</option>
-                        <option value="kn">ಕನ್ನಡ (Kannada)</option>
-                        <option value="ml">മലയാളം (Malayalam)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Colour Direction Swatches */}
                   <div>
-                    <span className="mb-2 block text-xs font-medium text-[#171717]/75">
-                      Preferred Colour Direction
+                    <span className="mb-1.5 block text-xs font-medium text-[#171717]/80">
+                      What do you need?
                     </span>
-                    <div className="flex flex-wrap gap-2">
-                      {COLOUR_DIRECTIONS.map((dir) => {
-                        const active = preferredTheme === dir.id;
+                    <div className="grid grid-cols-3 gap-2">
+                      {SERVICE_OPTIONS.map((opt) => {
+                        const active = serviceType === opt.id;
                         return (
                           <button
-                            key={dir.id}
+                            key={opt.id}
                             type="button"
-                            onClick={() => setPreferredTheme(dir.id)}
-                            className={`inline-flex items-center gap-2 border px-3 py-1.5 text-[11px] font-medium transition-colors ${
+                            onClick={() => setServiceType(opt.id)}
+                            className={`border px-3 py-2 text-center text-xs font-medium transition-colors ${
                               active
                                 ? 'border-[#702C38] bg-[#702C38] text-[#F8F4EC]'
-                                : 'border-[#171717]/15 bg-white text-[#171717]/80 hover:border-[#702C38]/50'
+                                : 'border-[#171717]/15 bg-white text-[#171717] hover:border-[#702C38]/50'
                             }`}
                           >
-                            <span className="flex -space-x-1">
-                              <span
-                                className="h-3 w-3 rounded-full border border-white/40"
-                                style={{ backgroundColor: dir.bg }}
-                              />
-                              <span
-                                className="h-3 w-3 rounded-full border border-black/15"
-                                style={{ backgroundColor: dir.accent }}
-                              />
-                            </span>
-                            {dir.id}
+                            {opt.label}
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Budget & Message */}
                   <div>
-                    <label htmlFor="enq-budget" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                      Estimated Budget
-                    </label>
-                    <select
-                      id="enq-budget"
-                      value={budgetRange}
-                      onChange={(e) => setBudgetRange(e.target.value)}
-                      className="w-full border border-[#171717]/20 bg-white px-3 py-2.5 text-sm focus:border-[#702C38] focus:outline-none"
-                    >
-                      {BUDGET_OPTIONS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="enq-message" className="mb-1 block text-xs font-medium text-[#171717]/75">
-                      Share your vision, venue, events &amp; ideas *
+                    <label htmlFor="enq-message" className="mb-1 block text-xs font-medium text-[#171717]/80">
+                      Your Message *
                     </label>
                     <textarea
                       id="enq-message"
@@ -438,30 +268,88 @@ export function CustomEnquirySection() {
                       rows={3}
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
-                      placeholder="e.g. We want a Madurai temple-door opening with our wedding colours, 3 events, couple story timeline, and RSVP tracking."
+                      placeholder="Tell us your wedding theme, colours, or any idea..."
                       className="w-full border border-[#171717]/20 bg-white px-3.5 py-2.5 text-sm focus:border-[#702C38] focus:outline-none"
                     />
                   </div>
 
+                  {/* Collapsible optional extras */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMore((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#702C38] hover:text-[#521E28]"
+                    >
+                      {showMore ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                      {showMore ? 'Hide optional details' : 'Add wedding date, email or language (optional)'}
+                    </button>
+
+                    {showMore && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3 border-t border-[#171717]/10 pt-3">
+                        <div>
+                          <label htmlFor="enq-date" className="mb-1 block text-xs font-medium text-[#171717]/75">
+                            Wedding Date
+                          </label>
+                          <input
+                            id="enq-date"
+                            type="date"
+                            value={weddingDate}
+                            onChange={(e) => setWeddingDate(e.target.value)}
+                            className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="enq-email" className="mb-1 block text-xs font-medium text-[#171717]/75">
+                            Email
+                          </label>
+                          <input
+                            id="enq-email"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@example.com"
+                            className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="enq-lang" className="mb-1 block text-xs font-medium text-[#171717]/75">
+                            Language
+                          </label>
+                          <select
+                            id="enq-lang"
+                            value={language}
+                            onChange={(e) => setLanguage(e.target.value as InvitationLanguage)}
+                            className="w-full border border-[#171717]/20 bg-white px-2.5 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                          >
+                            <option value="ta">Tamil</option>
+                            <option value="en">English</option>
+                            <option value="hi">Hindi</option>
+                            <option value="te">Telugu</option>
+                            <option value="kn">Kannada</option>
+                            <option value="ml">Malayalam</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {error && (
-                    <p className="border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700" role="alert">
+                    <p
+                      className="border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700"
+                      role="alert"
+                    >
                       {error}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="inline-flex items-center justify-center gap-2 bg-[#702C38] px-7 py-3.5 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#521E28] disabled:opacity-50"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {submitting ? 'Sending Enquiry...' : 'Send Custom Enquiry'}
-                    </button>
-                    <p className="text-[11px] text-[#171717]/55">
-                      Saved directly to Omtecho Studio · No payment required to enquire.
-                    </p>
-                  </div>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex w-full items-center justify-center gap-2 bg-[#702C38] px-6 py-3 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#521E28] disabled:opacity-50 sm:w-auto"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {submitting ? 'Sending...' : 'Send Enquiry'}
+                  </button>
                 </form>
               )}
             </div>
