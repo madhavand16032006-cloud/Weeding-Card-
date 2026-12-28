@@ -17,18 +17,44 @@ import {
 } from 'lucide-react';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
 import { QrCodeCard } from '../components/QrCodeCard.tsx';
-import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
+import { PACKAGE_PLANS, TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
-import { api } from '../services/api.ts';
+import { api, isFirebaseSessionActive } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
 import { getPublicInvitationUrl } from '../utils/shareUrl.ts';
 import type {
   InvitationEvent,
   InvitationLanguage,
   InvitationRecord,
+  PackageTierId,
   TemplateConfig,
 } from '../types/index.ts';
-import { buildWhatsappShareUrl, formatReadableDate } from '../utils/format.ts';
+import { buildWhatsappShareUrl, formatINR, formatReadableDate } from '../utils/format.ts';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 type EditorTab = 'details' | 'events' | 'photos' | 'design' | 'sections';
 
@@ -54,8 +80,11 @@ export function EditorPage() {
   });
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // Publish / enquiry dialog state (templates 01-05 publish free; 06-50 open enquiry)
-  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  // Payment gateway checkout state (templates 01-05 publish free; 06-50 show price & payment gateway)
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [selectedTier, setSelectedTier] = useState<PackageTierId>('premium');
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
   const [paymentNotice, setPaymentNotice] = useState('');
 
   const saveTimerRef = useRef<number | null>(null);
@@ -79,6 +108,7 @@ export function EditorPage() {
       .then((res) => {
         setInvitation(res.invitation);
         setSlugInput(res.invitation.slug);
+        setSelectedTier(res.invitation.packageTier || 'premium');
         initializedRef.current = true;
       })
       .catch((err) => {
@@ -250,7 +280,8 @@ export function EditorPage() {
     if (!invitation) return;
     await persistNow(invitation);
     if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug) && user?.role !== 'admin') {
-      setRequestModalOpen(true);
+      setCheckoutOpen(true);
+      setPaymentError('');
       return;
     }
     try {
@@ -266,6 +297,82 @@ export function EditorPage() {
       );
     } catch (err) {
       setPaymentNotice(err instanceof Error ? err.message : 'Unable to change status');
+    }
+  };
+
+  const handleProceedToPay = async () => {
+    if (!invitation) return;
+    setPaying(true);
+    setPaymentError('');
+    try {
+      const { order, razorpayKeyId } = await api.createOrder(invitation.id, selectedTier);
+
+      // 1. Live Razorpay payment gateway when backend returns a Razorpay Key ID
+      if (razorpayKeyId) {
+        const loaded = await loadRazorpayScript();
+        if (!loaded || !window.Razorpay) {
+          setPaymentError('Unable to load Razorpay payment gateway. Please check your internet connection and try again.');
+          return;
+        }
+        const plan = PACKAGE_PLANS.find((p) => p.id === selectedTier) || PACKAGE_PLANS[1];
+        const rzp = new window.Razorpay({
+          key: razorpayKeyId,
+          amount: order.amount * 100,
+          currency: order.currency || 'INR',
+          name: 'Omtecho Wedding Cards',
+          description: `${plan.name} Package — /invite/${invitation.slug}`,
+          order_id: order.gatewayOrderId,
+          prefill: {
+            name: user?.fullName || '',
+            email: user?.email || '',
+          },
+          theme: { color: '#702C38' },
+          handler: async (response: {
+            razorpay_payment_id?: string;
+            razorpay_signature?: string;
+          }) => {
+            try {
+              const verified = await api.verifyPayment({
+                orderId: order.id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+              setInvitation(verified.invitation);
+              setCheckoutOpen(false);
+              setPaymentNotice('Payment successful! Your invitation is now live.');
+            } catch (err) {
+              setPaymentError(err instanceof Error ? err.message : 'Payment verification failed.');
+            }
+          },
+          modal: {
+            ondismiss: () => setPaying(false),
+          },
+        });
+        rzp.open();
+        return;
+      }
+
+      // 2. Firebase Spark Plan order created without server-side payment verification endpoint
+      if (isFirebaseSessionActive()) {
+        setCheckoutOpen(false);
+        setPaymentNotice(
+          `Order ${order.id} (${formatINR(order.amount)}) created. Complete Razorpay setup or contact omtecho.tech@gmail.com to activate publishing.`
+        );
+        return;
+      }
+
+      // 3. Express server-side verification fallback (when RAZORPAY_KEY_* are unset)
+      const verified = await api.verifyPayment({
+        orderId: order.id,
+        testOutcome: 'success',
+      });
+      setInvitation(verified.invitation);
+      setCheckoutOpen(false);
+      setPaymentNotice('Payment verified and invitation published!');
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : 'Unable to start payment. Please try again.');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -349,7 +456,7 @@ export function EditorPage() {
               ? 'Publish Live'
               : isFreeTemplate
               ? 'Publish Free'
-              : 'Enquire to Publish'}
+              : 'Pay & Publish'}
           </button>
         </div>
       </header>
@@ -1003,10 +1110,10 @@ export function EditorPage() {
               <span className="text-[#171717]/60">Plan Entitlement</span>
               <span className="font-medium capitalize">
                 {invitation.isPaid
-                  ? `${invitation.packageTier} (Active)`
+                  ? `${invitation.packageTier} (Paid)`
                   : isFreeTemplate
                   ? 'Free (No Payment Required)'
-                  : 'On Request'}
+                  : `Paid Template (${formatINR(activeTemplate?.price || 499)})`}
               </span>
             </div>
 
@@ -1061,44 +1168,67 @@ export function EditorPage() {
         </aside>
       </div>
 
-      {/* Request to Publish Modal (for Templates 06-50 — no payment shown) */}
-      {requestModalOpen && (
+      {/* Payment Gateway Checkout Modal (for Templates 06-50) */}
+      {checkoutOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-md border border-[#D8B878]/50 bg-[#F8F4EC] p-7 text-[#171717]">
+          <div className="w-full max-w-lg border border-[#D8B878]/50 bg-[#F8F4EC] p-7 text-[#171717]">
             <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-              Omtecho Studio
+              Razorpay Payment Gateway
             </p>
             <h2 className="font-editorial mt-2 text-3xl font-medium">
-              Enquire to publish this template
+              Publish /invite/{invitation.slug}
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#171717]/75">
-              Templates 01 to 05 are free to publish immediately. For{' '}
-              <strong>{activeTemplate?.name || invitation.templateSlug}</strong>, your draft is saved
-              — send a quick enquiry to our studio to activate it.
+            <p className="mt-2 text-xs text-[#171717]/72">
+              {activeTemplate?.name || invitation.templateSlug} ({formatINR(activeTemplate?.price || 499)}) — select a package below to complete payment and publish your wedding invitation.
             </p>
+
+            <div className="mt-5 grid gap-2.5">
+              {PACKAGE_PLANS.slice(0, 3).map((plan) => (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => setSelectedTier(plan.id)}
+                  className={`flex items-center justify-between border px-4 py-3 text-left transition-colors ${
+                    selectedTier === plan.id
+                      ? 'border-[#702C38] bg-white'
+                      : 'border-[#171717]/15 bg-white/60 hover:border-[#702C38]/50'
+                  }`}
+                >
+                  <div>
+                    <p className="text-sm font-semibold">{plan.name}</p>
+                    <p className="text-xs text-[#171717]/60">{plan.audience}</p>
+                  </div>
+                  <span className="tabular-nums text-base font-semibold">{formatINR(plan.price)}</span>
+                </button>
+              ))}
+            </div>
+
+            {paymentError && (
+              <p className="mt-4 border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+                {paymentError}
+              </p>
+            )}
 
             <div className="mt-6 flex flex-wrap justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setRequestModalOpen(false)}
+                onClick={() => setCheckoutOpen(false)}
                 className="border border-[#171717]/20 bg-white px-4 py-2.5 text-xs font-medium hover:border-[#171717]"
               >
-                Close
+                Cancel
               </button>
-              <a
-                href={`mailto:omtecho.tech@gmail.com?subject=${encodeURIComponent(
-                  `Template Publish Request — ${invitation.slug}`
-                )}`}
-                className="border border-[#702C38]/35 bg-white px-4 py-2.5 text-xs font-semibold text-[#702C38] hover:border-[#702C38]"
+              <button
+                type="button"
+                disabled={paying}
+                onClick={() => void handleProceedToPay()}
+                className="bg-[#702C38] px-6 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
               >
-                Email Studio
-              </a>
-              <Link
-                to="/#custom-enquiry"
-                className="bg-[#702C38] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28]"
-              >
-                Send Enquiry
-              </Link>
+                {paying
+                  ? 'Opening Payment...'
+                  : `Pay ${formatINR(
+                      (PACKAGE_PLANS.find((p) => p.id === selectedTier) || PACKAGE_PLANS[1]).price
+                    )} & Publish`}
+              </button>
             </div>
           </div>
         </div>

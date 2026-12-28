@@ -1821,9 +1821,9 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     },
     {
       id: 'f-4',
-      question: 'Which templates are free and how do I publish?',
+      question: 'Which templates are free and how does payment work?',
       answer:
-        'Templates 01 to 05 are completely free to customize and publish immediately with no payment required. You can preview and draft any remaining template (06–50) and send a quick enquiry to Omtecho Studio to activate it — no online payment is shown.',
+        'Templates 01 to 05 are completely free to customize and publish immediately with no payment required. Templates 06 to 50 display transparent pricing and use the Razorpay payment gateway to complete checkout and unlock publishing.',
     },
     {
       id: 'f-5',

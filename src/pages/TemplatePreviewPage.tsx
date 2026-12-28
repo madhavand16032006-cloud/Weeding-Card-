@@ -9,6 +9,7 @@ import { OpeningExperience } from '../templates/shared/OpeningExperience.tsx';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
 import type { InvitationContent, InvitationLanguage, TemplateConfig } from '../types/index.ts';
 import { isThemeModified } from '../utils/colorThemes.ts';
+import { formatINR } from '../utils/format.ts';
 
 const BESPOKE_OPENING_SLUGS = new Set<string>([
   'thirumana-mangalyam',
@@ -198,8 +199,8 @@ export function TemplatePreviewPage() {
               {template.number}. {template.name}
             </p>
             <p className="mt-0.5 text-[11px] text-[#171717]/55">
-              Demo preview · {template.category}
-              {isFreeTemplateSlug(template.slug) ? ' · Free' : ''}
+              Demo preview · {template.category} ·{' '}
+              {isFreeTemplateSlug(template.slug) ? 'Free' : formatINR(template.price)}
             </p>
           </div>
         </div>
