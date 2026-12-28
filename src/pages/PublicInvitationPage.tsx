@@ -4,6 +4,7 @@ import { api } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
 import type { PublicInvitationPayload } from '../types/index.ts';
 import { formatReadableDate } from '../utils/format.ts';
+import { getPublicInvitationUrl, isValidInviteSlug, normalizeInviteSlug } from '../utils/shareUrl.ts';
 
 export function PublicInvitationPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -12,16 +13,22 @@ export function PublicInvitationPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!slug) {
-      setError('Invalid invitation link.');
+    const cleanSlug = normalizeInviteSlug(slug);
+    if (!cleanSlug || !isValidInviteSlug(cleanSlug)) {
+      setData(null);
+      setError('This invitation link appears to be incomplete or invalid. Please verify the URL shared by the family.');
       setLoading(false);
       return;
     }
+    let active = true;
     setLoading(true);
     setError('');
+    setData(null);
+
     api
-      .getPublicInvitation(slug)
+      .getPublicInvitation(cleanSlug)
       .then((res) => {
+        if (!active) return;
         setData(res.invitation);
         const title = `${res.invitation.content.groomName} & ${res.invitation.content.brideName} — Wedding Invitation`;
         document.title = title;
@@ -32,13 +39,22 @@ export function PublicInvitationPage() {
             `You are warmly invited to the wedding of ${res.invitation.content.groomName} & ${res.invitation.content.brideName} on ${formatReadableDate(res.invitation.content.weddingDate)} at ${res.invitation.content.venueName}.`
           );
         }
+        const canonicalHref = getPublicInvitationUrl(res.invitation.slug);
+        const ogUrl = document.querySelector('meta[property="og:url"]');
+        if (ogUrl) {
+          ogUrl.setAttribute('content', canonicalHref);
+        }
       })
       .catch((err) => {
+        if (!active) return;
         setError(err instanceof Error ? err.message : 'Invitation not found.');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     return () => {
+      active = false;
       document.title = 'Omtecho Wedding Cards — Make Your Moment Timeless';
     };
   }, [slug]);

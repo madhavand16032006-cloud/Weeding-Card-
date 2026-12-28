@@ -50,6 +50,7 @@ import type {
   TemplateConfig,
   UserProfile,
 } from '../types/index.ts';
+import { isValidInviteSlug, normalizeInviteSlug } from '../utils/shareUrl.ts';
 
 // ---------- Blueprint Sanitization Helpers ----------
 function makeId(prefix: string): string {
@@ -134,11 +135,21 @@ export async function checkIsFirebaseAdmin(fbUser: FirebaseUser): Promise<boolea
 export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<UserProfile> {
   const userPath = `users/${fbUser.uid}`;
   const privatePath = `users/${fbUser.uid}/private/info`;
-  const isAdminUser = await checkIsFirebaseAdmin(fbUser);
-  const fullName = clampString(fbUser.displayName || fbUser.email?.split('@')[0] || 'Omtecho Couple', 120) || 'Omtecho Couple';
+  const adminPath = `admins/${fbUser.uid}`;
+  const isBootstrapped =
+    Boolean(fbUser.emailVerified) &&
+    fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL;
+  const fullName =
+    clampString(fbUser.displayName || fbUser.email?.split('@')[0] || 'Omtecho Couple', 120) ||
+    'Omtecho Couple';
+
+  // Ensure the auth JWT (including email_verified claim) is attached before Firestore writes.
+  await fbUser.getIdToken().catch(() => undefined);
+
+  let data: Record<string, unknown> | undefined;
+  const userRef = doc(db, 'users', fbUser.uid);
 
   try {
-    const userRef = doc(db, 'users', fbUser.uid);
     const snap = await getDoc(userRef);
 
     if (!snap.exists()) {
@@ -151,29 +162,78 @@ export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<Use
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
-      await updateDoc(userRef, {
-        fullName: snap.data().fullName || fullName,
+      data = {
+        id: fbUser.uid,
+        fullName,
+        role: 'customer',
+        status: 'active',
         emailVerified: Boolean(fbUser.emailVerified),
-        updatedAt: serverTimestamp(),
-      });
-    }
+      };
+    } else {
+      const existingData = snap.data();
+      data = existingData;
+      const allowedKeys = new Set(['id', 'fullName', 'role', 'status', 'emailVerified', 'createdAt', 'updatedAt']);
+      const existingKeys = Object.keys(existingData);
+      const hasLegacyOrMissing =
+        existingData.id !== fbUser.uid ||
+        !(existingData.createdAt instanceof Timestamp) ||
+        !(existingData.updatedAt instanceof Timestamp) ||
+        typeof existingData.emailVerified !== 'boolean' ||
+        !['customer', 'admin'].includes(String(existingData.role)) ||
+        !['active', 'suspended'].includes(String(existingData.status)) ||
+        existingKeys.some((k) => !allowedKeys.has(k));
 
-    // Store email in isolated PII subcollection
-    if (fbUser.email && fbUser.emailVerified) {
+      if (hasLegacyOrMissing) {
+        const cleanRole = isBootstrapped ? 'customer' : existingData.role === 'admin' ? 'admin' : 'customer';
+        await setDoc(userRef, {
+          id: fbUser.uid,
+          fullName: clampString(existingData.fullName || fullName, 120) || fullName,
+          role: cleanRole,
+          status: existingData.status === 'suspended' ? 'suspended' : 'active',
+          emailVerified: Boolean(fbUser.emailVerified),
+          createdAt: existingData.createdAt instanceof Timestamp ? existingData.createdAt : serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        data = {
+          ...existingData,
+          id: fbUser.uid,
+          fullName: clampString(existingData.fullName || fullName, 120) || fullName,
+          role: cleanRole,
+          status: existingData.status === 'suspended' ? 'suspended' : 'active',
+          emailVerified: Boolean(fbUser.emailVerified),
+        };
+      } else if (existingData.emailVerified !== Boolean(fbUser.emailVerified)) {
+        await updateDoc(userRef, {
+          fullName: clampString(existingData.fullName || fullName, 120) || fullName,
+          emailVerified: Boolean(fbUser.emailVerified),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, userPath);
+  }
+
+  // Store email in isolated PII subcollection (separate error boundary for accurate diagnostics)
+  if (fbUser.email && fbUser.emailVerified) {
+    try {
       const privRef = doc(db, 'users', fbUser.uid, 'private', 'info');
       const privSnap = await getDoc(privRef);
       if (!privSnap.exists()) {
         await setDoc(privRef, {
           userId: fbUser.uid,
-          email: clampString(fbUser.email.toLowerCase(), 180),
+          email: clampString(fbUser.email, 180),
           updatedAt: serverTimestamp(),
         });
       }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, privatePath);
     }
+  }
 
-    // Auto-create admin lookup doc for verified bootstrapped admin
-    if (isAdminUser && fbUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+  // Ensure trusted admin grant exists for verified bootstrapped admin
+  if (isBootstrapped) {
+    try {
       const adminRef = doc(db, 'admins', fbUser.uid);
       const adminSnap = await getDoc(adminRef);
       if (!adminSnap.exists()) {
@@ -183,22 +243,22 @@ export async function syncFirebaseUserProfile(fbUser: FirebaseUser): Promise<Use
           createdAt: serverTimestamp(),
         });
       }
+    } catch (error) {
+      console.warn(`Unable to sync optional admin grant at ${adminPath}:`, error);
     }
-
-    const latest = await getDoc(userRef);
-    const data = latest.data();
-    return {
-      id: fbUser.uid,
-      fullName: (data?.fullName as string) || fullName,
-      email: fbUser.email || '',
-      role: isAdminUser || data?.role === 'admin' ? 'admin' : 'customer',
-      status: (data?.status as 'active' | 'suspended') || 'active',
-      emailVerified: Boolean(fbUser.emailVerified),
-      createdAt: toIsoString(data?.createdAt),
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `${userPath} / ${privatePath}`);
   }
+
+  const isAdminUser = isBootstrapped || (await checkIsFirebaseAdmin(fbUser));
+
+  return {
+    id: fbUser.uid,
+    fullName: (data?.fullName as string) || fullName,
+    email: fbUser.email || '',
+    role: isAdminUser || data?.role === 'admin' ? 'admin' : 'customer',
+    status: (data?.status as 'active' | 'suspended') || 'active',
+    emailVerified: Boolean(fbUser.emailVerified),
+    createdAt: toIsoString(data?.createdAt),
+  };
 }
 
 export async function updateFirebaseUserName(uid: string, fullName: string): Promise<UserProfile> {
@@ -849,21 +909,55 @@ export async function deleteFirebaseInvitation(id: string): Promise<void> {
   }
 }
 
-export async function getPublicFirebaseInvitation(
-  rawSlug: string
-): Promise<PublicInvitationPayload | null> {
-  const slug = sanitizeSlug(rawSlug);
-  try {
-    const q = query(
-      collection(db, 'invitations'),
-      where('slug', '==', slug),
-      where('status', '==', 'published'),
-      limit(1)
-    );
-    const snap = await getDocs(q);
-    if (snap.empty) return null;
+export type PublicInvitationLookupResult =
+  | { status: 'found'; invitation: PublicInvitationPayload }
+  | { status: 'unpublished' }
+  | { status: 'invalid' }
+  | { status: 'not_found' };
 
-    const docSnap = snap.docs[0];
+export async function lookupPublicFirebaseInvitation(
+  rawSlug: string
+): Promise<PublicInvitationLookupResult> {
+  const slug = normalizeInviteSlug(rawSlug);
+  if (!isValidInviteSlug(slug)) {
+    return { status: 'invalid' };
+  }
+
+  try {
+    // 1. Direct slug registry lookup (zero composite index, fast public get for incognito/mobile visitors)
+    let docSnap = null;
+    const slugSnap = await getDoc(doc(db, 'slugs', slug)).catch(() => null);
+    if (slugSnap?.exists()) {
+      const slugData = slugSnap.data();
+      if (slugData.status !== 'published') {
+        return { status: 'unpublished' };
+      }
+      if (typeof slugData.invitationId === 'string' && slugData.invitationId) {
+        const directInv = await getDoc(doc(db, 'invitations', slugData.invitationId)).catch(() => null);
+        if (directInv?.exists() && directInv.data().status === 'published') {
+          docSnap = directInv;
+        }
+      }
+    }
+
+    // 2. Fallback query in case an older invitation exists without a /slugs/{slug} entry
+    if (!docSnap) {
+      const q = query(
+        collection(db, 'invitations'),
+        where('slug', '==', slug),
+        where('status', '==', 'published'),
+        limit(1)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        docSnap = snap.docs[0];
+      }
+    }
+
+    if (!docSnap) {
+      return { status: 'not_found' };
+    }
+
     const inv = mapInvitationDoc(docSnap.id, docSnap.data());
     const tpl = TEMPLATES_SEED.find((t) => t.slug === inv.templateSlug) || TEMPLATES_SEED[0];
 
@@ -885,31 +979,41 @@ export async function getPublicFirebaseInvitation(
     updateDoc(doc(db, 'invitations', inv.id), { views: increment(1) }).catch(() => undefined);
 
     return {
-      id: inv.id,
-      slug: inv.slug,
-      templateSlug: inv.templateSlug,
-      language: inv.language,
-      status: 'published',
-      content: inv.content,
-      theme: inv.theme,
-      publishedAt: inv.publishedAt,
-      template: {
-        id: tpl.id,
-        slug: tpl.slug,
-        name: tpl.name,
-        tamilName: tpl.tamilName,
-        palette: tpl.palette,
-        headingFont: tpl.headingFont,
-        bodyFont: tpl.bodyFont,
-        openingStyle: tpl.openingStyle,
-        artworkUrl: tpl.artworkUrl,
-        category: tpl.category,
+      status: 'found',
+      invitation: {
+        id: inv.id,
+        slug: inv.slug,
+        templateSlug: inv.templateSlug,
+        language: inv.language,
+        status: 'published',
+        content: inv.content,
+        theme: inv.theme,
+        publishedAt: inv.publishedAt,
+        template: {
+          id: tpl.id,
+          slug: tpl.slug,
+          name: tpl.name,
+          tamilName: tpl.tamilName,
+          palette: tpl.palette,
+          headingFont: tpl.headingFont,
+          bodyFont: tpl.bodyFont,
+          openingStyle: tpl.openingStyle,
+          artworkUrl: tpl.artworkUrl,
+          category: tpl.category,
+        },
+        publicWishes,
       },
-      publicWishes,
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'invitations');
+    handleFirestoreError(error, OperationType.GET, `slugs/${slug}`);
   }
+}
+
+export async function getPublicFirebaseInvitation(
+  rawSlug: string
+): Promise<PublicInvitationPayload | null> {
+  const result = await lookupPublicFirebaseInvitation(rawSlug);
+  return result.status === 'found' ? result.invitation : null;
 }
 
 // ---------- RSVPS ----------
@@ -925,18 +1029,33 @@ export async function submitFirebaseRsvp(
     message?: string;
   }
 ): Promise<{ id: string; guestName: string; attendanceStatus: string; guestCount: number }> {
-  const slug = sanitizeSlug(rawSlug);
-  const q = query(
-    collection(db, 'invitations'),
-    where('slug', '==', slug),
-    where('status', '==', 'published'),
-    limit(1)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) {
+  const slug = normalizeInviteSlug(rawSlug);
+  if (!isValidInviteSlug(slug)) {
     throw new Error('Published invitation not found for RSVP.');
   }
-  const invId = snap.docs[0].id;
+
+  let invId: string | null = null;
+  const slugSnap = await getDoc(doc(db, 'slugs', slug)).catch(() => null);
+  if (slugSnap?.exists() && slugSnap.data().status === 'published') {
+    invId = String(slugSnap.data().invitationId || '') || null;
+  }
+
+  if (!invId) {
+    const q = query(
+      collection(db, 'invitations'),
+      where('slug', '==', slug),
+      where('status', '==', 'published'),
+      limit(1)
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      invId = snap.docs[0].id;
+    }
+  }
+
+  if (!invId) {
+    throw new Error('Published invitation not found for RSVP.');
+  }
   const rsvpId = makeId('rsvp');
   const path = `invitations/${invId}/rsvps/${rsvpId}`;
 

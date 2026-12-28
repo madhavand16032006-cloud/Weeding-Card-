@@ -41,10 +41,10 @@ import {
   getFirebaseInvitationRsvps,
   getFirebaseRatings,
   getFirebaseSiteContent,
-  getPublicFirebaseInvitation,
   listFirebaseTemplatesMerged,
   listMyFirebaseInvitations,
   listMyFirebaseOrders,
+  lookupPublicFirebaseInvitation,
   moderateFirebaseRsvpWish,
   publishFirebaseInvitation,
   saveFirebaseSiteContent,
@@ -60,6 +60,7 @@ import {
   updateFirebaseInvitation,
   updateFirebaseUserName,
 } from './firebaseDb.ts';
+import { isValidInviteSlug, normalizeInviteSlug } from '../utils/shareUrl.ts';
 
 let inMemoryToken: string | null = null;
 let activeFirebaseUid: string | null = null;
@@ -268,17 +269,84 @@ export const api = {
     });
   },
 
-  // Public invitation rendering & RSVP (checks Firestore Spark Plan first, then falls back to sample demo)
+  // Public invitation rendering & RSVP (checks Firestore Spark Plan first, then backend/bundled sample)
   getPublicInvitation: async (slug: string) => {
-    try {
-      const fromFb = await getPublicFirebaseInvitation(slug);
-      if (fromFb) return { invitation: fromFb };
-    } catch {
-      // Fallback below for bundled sample invitation
+    const cleanSlug = normalizeInviteSlug(slug);
+    if (!isValidInviteSlug(cleanSlug)) {
+      throw new Error('This invitation link is invalid. Please double-check the URL shared by the family.');
     }
-    return apiRequest<{ invitation: PublicInvitationPayload }>(
-      `/api/public/invitations/${encodeURIComponent(slug)}`
-    );
+
+    try {
+      const lookup = await lookupPublicFirebaseInvitation(cleanSlug);
+      if (lookup.status === 'found') {
+        return { invitation: lookup.invitation };
+      }
+      if (lookup.status === 'unpublished') {
+        throw new Error('This wedding invitation is not published yet. Please check back once the couple publishes it.');
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('not published yet')) {
+        throw err;
+      }
+      // Fall through cleanly if Firestore query is temporarily unreachable
+    }
+
+    // Check Express backend when available (local/full-stack deployments)
+    try {
+      return await apiRequest<{ invitation: PublicInvitationPayload }>(
+        `/api/public/invitations/${encodeURIComponent(cleanSlug)}`
+      );
+    } catch {
+      // Static hosting (e.g. Vercel) fallback for the bundled sample invitation link
+      if (cleanSlug === 'madhavan-priya') {
+        const sampleTemplate = TEMPLATES_SEED[0];
+        const sampleContent = buildDemoContent(sampleTemplate.slug);
+        return {
+          invitation: {
+            id: 'inv-sample-madhavan-priya',
+            slug: 'madhavan-priya',
+            templateSlug: sampleTemplate.slug,
+            language: 'en' as const,
+            status: 'published' as const,
+            content: sampleContent,
+            theme: {
+              backgroundColor: sampleTemplate.palette.background,
+              textColor: sampleTemplate.palette.text,
+              accentColor: sampleTemplate.palette.accent,
+              headingFont: sampleTemplate.headingFont,
+              bodyFont: sampleTemplate.bodyFont,
+            },
+            template: {
+              id: sampleTemplate.id,
+              slug: sampleTemplate.slug,
+              name: sampleTemplate.name,
+              tamilName: sampleTemplate.tamilName,
+              palette: sampleTemplate.palette,
+              headingFont: sampleTemplate.headingFont,
+              bodyFont: sampleTemplate.bodyFont,
+              openingStyle: sampleTemplate.openingStyle,
+              artworkUrl: sampleTemplate.artworkUrl,
+              category: sampleTemplate.category,
+            },
+            publicWishes: [
+              {
+                id: 'demo-wish-1',
+                guestName: 'Aravind & Meera Subramanian',
+                message: 'Wishing Madhavan and Priya a lifetime of laughter, harmony, and blessings.',
+                createdAt: new Date().toISOString(),
+              },
+              {
+                id: 'demo-wish-2',
+                guestName: 'Dr. Lakshmi Narayanan',
+                message: 'Looking forward to celebrating this auspicious morning with both families.',
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          },
+        };
+      }
+      throw new Error('This invitation could not be found or is no longer published. Please verify the link shared by the family.');
+    }
   },
 
   submitRsvp: async (

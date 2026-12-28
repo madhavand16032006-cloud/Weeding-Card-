@@ -3,6 +3,7 @@ import { MapPin, Check, Copy, ArrowLeft } from 'lucide-react';
 import { SafeImage } from '../../components/SafeImage.tsx';
 import { formatReadableDate, formatShortDate } from '../../utils/format.ts';
 import { useWeddingRsvp } from '../shared/useWeddingRsvp.ts';
+import { getPublicInvitationUrl } from '../../utils/shareUrl.ts';
 import type { TemplateRenderProps } from '../shared/types.ts';
 
 const TILE_PHOTO = '/src/assets/images/karaikudi_athangudi_tiles_1798385757843.jpg';
@@ -37,7 +38,7 @@ export default function AthangudiTileworkTemplate({
   });
 
   const handleCopy = () => {
-    const url = invitationSlug ? `${window.location.origin}/invite/${invitationSlug}` : window.location.href;
+    const url = invitationSlug ? getPublicInvitationUrl(invitationSlug) : window.location.href;
     navigator.clipboard?.writeText(url).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);

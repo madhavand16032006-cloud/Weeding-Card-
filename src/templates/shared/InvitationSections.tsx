@@ -9,6 +9,7 @@ import {
   getTimeRemaining,
   safeExternalHref,
 } from '../../utils/format.ts';
+import { getPublicInvitationUrl } from '../../utils/shareUrl.ts';
 
 export function SafeReveal({
   children,
@@ -448,12 +449,11 @@ export function ShareStrip({
 }) {
   const t = getLocaleStrings(language);
   const [copied, setCopied] = useState(false);
-  const shareUrl =
-    typeof window !== 'undefined'
-      ? slug
-        ? `${window.location.origin}/invite/${slug}`
-        : window.location.href
-      : '';
+  const shareUrl = slug
+    ? getPublicInvitationUrl(slug)
+    : typeof window !== 'undefined'
+    ? window.location.href
+    : '';
 
   const copy = async () => {
     try {

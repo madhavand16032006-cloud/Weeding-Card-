@@ -21,6 +21,7 @@ import { PACKAGE_PLANS, TEMPLATES_SEED } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
+import { getPublicInvitationUrl } from '../utils/shareUrl.ts';
 import type {
   InvitationEvent,
   InvitationLanguage,
@@ -318,7 +319,7 @@ export function EditorPage() {
 
   const activeTemplate =
     templates.find((t) => t.slug === invitation.templateSlug) || templates[0];
-  const liveUrl = `${window.location.origin}/invite/${invitation.slug}`;
+  const liveUrl = getPublicInvitationUrl(invitation.slug);
   const whatsappUrl = buildWhatsappShareUrl(
     liveUrl,
     invitation.content.brideName,
@@ -1033,7 +1034,7 @@ export function EditorPage() {
             {invitation.status === 'published' && (
               <>
                 <a
-                  href={`/invite/${invitation.slug}`}
+                  href={liveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex w-full items-center justify-center gap-1.5 bg-[#171717] py-2.5 text-xs font-medium text-[#F8F4EC]"
