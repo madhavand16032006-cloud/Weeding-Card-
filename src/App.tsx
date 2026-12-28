@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
 import { testConnection } from './lib/firebase.ts';
@@ -15,6 +15,29 @@ import { PublicInvitationPage } from './pages/PublicInvitationPage.tsx';
 import { RsvpDashboardPage } from './pages/RsvpDashboardPage.tsx';
 import { TemplatePreviewPage } from './pages/TemplatePreviewPage.tsx';
 
+function AdminShortcutListener() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.key.toLowerCase() !== 'm') return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      event.preventDefault();
+      navigate('/admin');
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navigate]);
+
+  return null;
+}
+
 export default function App() {
   useEffect(() => {
     void testConnection();
@@ -24,6 +47,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <BrowserRouter>
+          <AdminShortcutListener />
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/templates" element={<MarketplacePage />} />

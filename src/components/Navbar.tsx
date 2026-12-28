@@ -14,7 +14,6 @@ export function Navbar() {
     { to: '/pricing', label: 'Pricing' },
     { to: '/invite/madhavan-priya', label: 'Live Sample' },
     ...(user ? [{ to: '/dashboard', label: 'Dashboard' }] : []),
-    ...(user?.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),
   ];
 
   const isActive = (to: string) => {

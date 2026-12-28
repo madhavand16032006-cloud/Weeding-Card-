@@ -65,11 +65,6 @@ export function Footer() {
                 Account Sign In
               </Link>
             </li>
-            <li>
-              <Link to="/admin" className="transition-colors hover:text-[#D8B878]">
-                Studio Admin
-              </Link>
-            </li>
           </ul>
         </div>
       </div>
