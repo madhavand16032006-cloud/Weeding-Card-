@@ -10,18 +10,17 @@ import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
 import {
   HERO_IMAGE_URL,
   INITIAL_SITE_CONTENT,
-  PACKAGE_PLANS,
   TEMPLATES_SEED,
+  isFreeTemplateSlug,
 } from '../config/templates.ts';
 import { api } from '../services/api.ts';
 import type { SiteContentConfig, TemplateConfig } from '../types/index.ts';
-import { formatINR } from '../utils/format.ts';
 
 const QUICK_LINKS = [
   { href: '#templates-showcase', label: 'Templates' },
   { href: '#custom-enquiry', label: 'Custom Card' },
   { href: '#how-it-works', label: 'How It Works' },
-  { href: '#pricing-preview', label: 'Pricing' },
+  { href: '#pricing-preview', label: 'Free Access' },
   { href: '#ratings', label: 'Ratings & Feedback' },
   { href: '#faq', label: 'FAQ' },
 ];
@@ -227,9 +226,9 @@ export function HomePage() {
                   >
                     {tpl.name}
                   </Link>
-                  <span className="tabular-nums text-xs font-medium text-[#171717]/75">
-                    {tpl.price === 0 ? 'Free' : formatINR(tpl.price)}
-                  </span>
+                  {isFreeTemplateSlug(tpl.slug) && (
+                    <span className="text-xs font-semibold text-[#702C38]">Free</span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[11px] text-[#171717]/60">
                   {tpl.category} · {tpl.tamilName}
@@ -284,66 +283,64 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 5. Compact Pricing Preview */}
+      {/* 5. Free Templates & Access */}
       <section id="pricing-preview" className="border-t border-[#171717]/10 bg-white py-14">
         <div className="mx-auto max-w-[1280px] px-6 lg:px-10">
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
-                Transparent Packages
+                Simple Access
               </p>
               <h2 className="font-editorial mt-1 text-3xl font-medium text-[#171717] sm:text-4xl">
-                Draft free. Pay only when you publish.
+                First five templates are free to publish
               </h2>
             </div>
             <Link
-              to="/pricing"
+              to="/templates"
               className="text-sm font-medium text-[#171717] underline decoration-[#D8B878] decoration-2 underline-offset-4"
             >
-              Compare all features
+              Browse all 50 templates
             </Link>
           </div>
 
-          <div className="mt-8 grid gap-5 md:grid-cols-3">
-            {PACKAGE_PLANS.slice(0, 3).map((plan) => (
-              <div
-                key={plan.id}
-                className={`flex flex-col border p-6 ${
-                  plan.highlighted
-                    ? 'border-[#D8B878]/60 bg-[#5E1F2B] text-[#F8F4EC]'
-                    : 'border-[#171717]/12 bg-[#FCFAF6] text-[#171717]'
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="font-editorial text-2xl font-medium">{plan.name}</h3>
-                  {plan.highlighted && <span className="text-[11px] text-[#D8B878]">Most Selected</span>}
-                </div>
-                <p className={`mt-1 text-xs ${plan.highlighted ? 'text-[#F8F4EC]/70' : 'text-[#171717]/65'}`}>
-                  {plan.audience}
-                </p>
-                <p className="font-editorial tabular-nums mt-4 text-3xl font-semibold">
-                  {formatINR(plan.price)}
-                  <span className="ml-2 font-sans text-[11px] font-normal opacity-60">one-time</span>
-                </p>
-                <ul className="mt-4 flex-1 space-y-1.5 text-xs opacity-85">
-                  {plan.features.slice(0, 4).map((f) => (
-                    <li key={f} className="border-t border-current/10 pt-1.5 first:border-t-0 first:pt-0">
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to="/templates"
-                  className={`mt-5 inline-flex justify-center px-5 py-2.5 text-xs font-semibold tracking-wider uppercase transition-colors ${
-                    plan.highlighted
-                      ? 'bg-[#D8B878] text-[#4B1A24] hover:bg-[#e5c98f]'
-                      : 'bg-[#702C38] text-[#F8F4EC] hover:bg-[#521E28]'
-                  }`}
-                >
-                  Select Template
-                </Link>
+          <div className="mt-8 grid gap-5 md:grid-cols-2">
+            <div className="flex flex-col border border-[#D8B878]/60 bg-[#5E1F2B] p-6 text-[#F8F4EC]">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="font-editorial text-2xl font-medium">Templates 01 – 05</h3>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#D8B878]">Free</span>
               </div>
-            ))}
+              <p className="mt-2 text-xs text-[#F8F4EC]/78">
+                Thirumana Mangalyam, Maharaja Royale, Floral Romance, Eternal Elegance, and Divine Blessings.
+              </p>
+              <p className="mt-4 flex-1 text-sm text-[#F8F4EC]/85">
+                Customize live, share your unique link, and collect guest RSVPs immediately with no payment required.
+              </p>
+              <Link
+                to="/templates"
+                className="mt-5 inline-flex justify-center bg-[#D8B878] px-5 py-2.5 text-xs font-semibold tracking-wider uppercase text-[#4B1A24] transition-colors hover:bg-[#e5c98f]"
+              >
+                Use Free Templates
+              </Link>
+            </div>
+
+            <div className="flex flex-col border border-[#171717]/12 bg-[#FCFAF6] p-6 text-[#171717]">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="font-editorial text-2xl font-medium">Templates 06 – 50</h3>
+                <span className="text-xs font-medium text-[#702C38]">On Request</span>
+              </div>
+              <p className="mt-2 text-xs text-[#171717]/65">
+                Heritage, architectural, editorial, floral, and interactive wedding suites.
+              </p>
+              <p className="mt-4 flex-1 text-sm text-[#171717]/78">
+                Preview and edit any design freely. When you are ready, send a quick enquiry to Omtecho Studio to publish it — no online payment shown.
+              </p>
+              <a
+                href="#custom-enquiry"
+                className="mt-5 inline-flex justify-center bg-[#702C38] px-5 py-2.5 text-xs font-semibold tracking-wider uppercase text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
+              >
+                Send Enquiry
+              </a>
+            </div>
           </div>
         </div>
       </section>

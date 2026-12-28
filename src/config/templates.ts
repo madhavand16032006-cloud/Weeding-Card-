@@ -1821,9 +1821,9 @@ export const INITIAL_SITE_CONTENT: SiteContentConfig = {
     },
     {
       id: 'f-4',
-      question: 'How does payment and publishing work?',
+      question: 'Which templates are free and how do I publish?',
       answer:
-        'You can draft and preview any template for free. When ready to publish your unique URL, complete checkout securely via Razorpay (or development test mode while live keys are being connected).',
+        'Templates 01 to 05 are completely free to customize and publish immediately with no payment required. You can preview and draft any remaining template (06–50) and send a quick enquiry to Omtecho Studio to activate it — no online payment is shown.',
     },
     {
       id: 'f-5',

@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Monitor, Palette, Pause, Play, RotateCcw, Smartphone } from 'lucide-react';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
-import { TEMPLATES_SEED, buildDemoContent } from '../config/templates.ts';
+import { TEMPLATES_SEED, buildDemoContent, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import { OpeningExperience } from '../templates/shared/OpeningExperience.tsx';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
 import type { InvitationContent, InvitationLanguage, TemplateConfig } from '../types/index.ts';
 import { isThemeModified } from '../utils/colorThemes.ts';
-import { formatINR } from '../utils/format.ts';
 
 const BESPOKE_OPENING_SLUGS = new Set<string>([
   'thirumana-mangalyam',
@@ -199,7 +198,8 @@ export function TemplatePreviewPage() {
               {template.number}. {template.name}
             </p>
             <p className="mt-0.5 text-[11px] text-[#171717]/55">
-              Demo preview · {template.category} · {template.price === 0 ? 'Free' : formatINR(template.price)}
+              Demo preview · {template.category}
+              {isFreeTemplateSlug(template.slug) ? ' · Free' : ''}
             </p>
           </div>
         </div>

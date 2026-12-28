@@ -11,7 +11,7 @@ export function Navbar() {
   const navLinks = [
     { to: '/templates', label: 'Templates' },
     { to: '/#custom-enquiry', label: 'Custom Design' },
-    { to: '/pricing', label: 'Pricing' },
+    { to: '/pricing', label: 'Free & Access' },
     { to: '/invite/madhavan-priya', label: 'Live Sample' },
     ...(user ? [{ to: '/dashboard', label: 'Dashboard' }] : []),
     ...(user?.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),

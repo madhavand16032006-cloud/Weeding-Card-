@@ -4,11 +4,10 @@ import { Eye, Search } from 'lucide-react';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
 import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
-import { TEMPLATES_SEED } from '../config/templates.ts';
+import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import type { TemplateCategory, TemplateConfig } from '../types/index.ts';
-import { formatINR } from '../utils/format.ts';
 
 const CATEGORIES: Array<'All' | TemplateCategory> = [
   'All',
@@ -34,8 +33,8 @@ export function MarketplacePage() {
   const [templates, setTemplates] = useState<TemplateConfig[]>(TEMPLATES_SEED);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'All' | TemplateCategory>('All');
-  const [priceFilter, setPriceFilter] = useState<'all' | 'under800' | '800to1100' | 'above1100'>('all');
-  const [sortBy, setSortBy] = useState<'number' | 'priceAsc' | 'priceDesc'>('number');
+  const [accessFilter, setAccessFilter] = useState<'all' | 'free' | 'request'>('all');
+  const [sortBy, setSortBy] = useState<'number' | 'freeFirst'>('number');
   const [creatingSlug, setCreatingSlug] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -53,9 +52,8 @@ export function MarketplacePage() {
     return templates
       .filter((t) => (category === 'All' ? true : t.category === category))
       .filter((t) => {
-        if (priceFilter === 'under800') return t.price < 800;
-        if (priceFilter === '800to1100') return t.price >= 800 && t.price <= 1100;
-        if (priceFilter === 'above1100') return t.price > 1100;
+        if (accessFilter === 'free') return isFreeTemplateSlug(t.slug);
+        if (accessFilter === 'request') return !isFreeTemplateSlug(t.slug);
         return true;
       })
       .filter((t) => {
@@ -69,11 +67,14 @@ export function MarketplacePage() {
         );
       })
       .sort((a, b) => {
-        if (sortBy === 'priceAsc') return a.price - b.price;
-        if (sortBy === 'priceDesc') return b.price - a.price;
+        if (sortBy === 'freeFirst') {
+          const af = isFreeTemplateSlug(a.slug) ? 0 : 1;
+          const bf = isFreeTemplateSlug(b.slug) ? 0 : 1;
+          if (af !== bf) return af - bf;
+        }
         return a.number.localeCompare(b.number);
       });
-  }, [templates, search, category, priceFilter, sortBy]);
+  }, [templates, search, category, accessFilter, sortBy]);
 
   const handleCustomize = async (tpl: TemplateConfig) => {
     setError('');
@@ -130,15 +131,14 @@ export function MarketplacePage() {
 
             <div className="flex flex-wrap items-center gap-3">
               <select
-                value={priceFilter}
-                onChange={(e) => setPriceFilter(e.target.value as typeof priceFilter)}
-                aria-label="Filter by price"
+                value={accessFilter}
+                onChange={(e) => setAccessFilter(e.target.value as typeof accessFilter)}
+                aria-label="Filter templates"
                 className="border border-[#171717]/15 bg-white px-3.5 py-2.5 text-xs font-medium text-[#171717] focus:outline-none"
               >
-                <option value="all">All Prices</option>
-                <option value="under800">Under ₹800</option>
-                <option value="800to1100">₹800 – ₹1,100</option>
-                <option value="above1100">Above ₹1,100</option>
+                <option value="all">All Templates (01–50)</option>
+                <option value="free">Free Templates (01–05)</option>
+                <option value="request">On Request (06–50)</option>
               </select>
 
               <select
@@ -148,8 +148,7 @@ export function MarketplacePage() {
                 className="border border-[#171717]/15 bg-white px-3.5 py-2.5 text-xs font-medium text-[#171717] focus:outline-none"
               >
                 <option value="number">Curated Order (01–50)</option>
-                <option value="priceAsc">Price: Low to High</option>
-                <option value="priceDesc">Price: High to Low</option>
+                <option value="freeFirst">Free First</option>
               </select>
             </div>
           </div>
@@ -194,7 +193,7 @@ export function MarketplacePage() {
               onClick={() => {
                 setSearch('');
                 setCategory('All');
-                setPriceFilter('all');
+                setAccessFilter('all');
               }}
               className="mt-5 border border-[#171717] px-5 py-2.5 text-xs font-medium text-[#171717]"
             >
@@ -215,9 +214,11 @@ export function MarketplacePage() {
                   <h2 className="font-editorial text-2xl font-medium text-[#171717]">
                     {tpl.number}. {tpl.name}
                   </h2>
-                  <span className="tabular-nums text-sm font-semibold text-[#171717]">
-                    {tpl.price === 0 ? 'Free' : formatINR(tpl.price)}
-                  </span>
+                  {isFreeTemplateSlug(tpl.slug) && (
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#702C38]">
+                      Free
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1 text-xs text-[#171717]/60">
                   {tpl.category} · {tpl.tamilName}

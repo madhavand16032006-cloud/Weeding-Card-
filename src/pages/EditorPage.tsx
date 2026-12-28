@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
 import { QrCodeCard } from '../components/QrCodeCard.tsx';
-import { PACKAGE_PLANS, TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
+import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
@@ -26,10 +26,9 @@ import type {
   InvitationEvent,
   InvitationLanguage,
   InvitationRecord,
-  PackageTierId,
   TemplateConfig,
 } from '../types/index.ts';
-import { buildWhatsappShareUrl, formatINR, formatReadableDate } from '../utils/format.ts';
+import { buildWhatsappShareUrl, formatReadableDate } from '../utils/format.ts';
 
 type EditorTab = 'details' | 'events' | 'photos' | 'design' | 'sections';
 
@@ -55,12 +54,8 @@ export function EditorPage() {
   });
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  // Payment modal state
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [selectedTier, setSelectedTier] = useState<PackageTierId>('premium');
-  const [paymentMode, setPaymentMode] = useState<'razorpay' | 'test'>('test');
-  const [paying, setPaying] = useState(false);
-  const [paymentError, setPaymentError] = useState('');
+  // Publish / enquiry dialog state (templates 01-05 publish free; 06-50 open enquiry)
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [paymentNotice, setPaymentNotice] = useState('');
 
   const saveTimerRef = useRef<number | null>(null);
@@ -74,7 +69,6 @@ export function EditorPage() {
 
   useEffect(() => {
     api.getTemplates().then((r) => setTemplates(r.templates)).catch(() => {});
-    api.getSiteContent().then((r) => setPaymentMode(r.paymentMode)).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -85,7 +79,6 @@ export function EditorPage() {
       .then((res) => {
         setInvitation(res.invitation);
         setSlugInput(res.invitation.slug);
-        setSelectedTier(res.invitation.packageTier || 'premium');
         initializedRef.current = true;
       })
       .catch((err) => {
@@ -257,8 +250,7 @@ export function EditorPage() {
     if (!invitation) return;
     await persistNow(invitation);
     if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug) && user?.role !== 'admin') {
-      setCheckoutOpen(true);
-      setPaymentError('');
+      setRequestModalOpen(true);
       return;
     }
     try {
@@ -274,26 +266,6 @@ export function EditorPage() {
       );
     } catch (err) {
       setPaymentNotice(err instanceof Error ? err.message : 'Unable to change status');
-    }
-  };
-
-  const handleCompleteTestCheckout = async (outcome: 'success' | 'fail') => {
-    if (!invitation) return;
-    setPaying(true);
-    setPaymentError('');
-    try {
-      const { order } = await api.createOrder(invitation.id, selectedTier);
-      const verified = await api.verifyPayment({
-        orderId: order.id,
-        testOutcome: outcome,
-      });
-      setInvitation(verified.invitation);
-      setCheckoutOpen(false);
-      setPaymentNotice('Payment verified and invitation published!');
-    } catch (err) {
-      setPaymentError(err instanceof Error ? err.message : 'Payment did not complete');
-    } finally {
-      setPaying(false);
     }
   };
 
@@ -377,7 +349,7 @@ export function EditorPage() {
               ? 'Publish Live'
               : isFreeTemplate
               ? 'Publish Free'
-              : 'Checkout & Publish'}
+              : 'Enquire to Publish'}
           </button>
         </div>
       </header>
@@ -1031,10 +1003,10 @@ export function EditorPage() {
               <span className="text-[#171717]/60">Plan Entitlement</span>
               <span className="font-medium capitalize">
                 {invitation.isPaid
-                  ? `${invitation.packageTier} (Paid)`
+                  ? `${invitation.packageTier} (Active)`
                   : isFreeTemplate
                   ? 'Free (No Payment Required)'
-                  : 'Draft (Unpaid)'}
+                  : 'On Request'}
               </span>
             </div>
 
@@ -1089,73 +1061,44 @@ export function EditorPage() {
         </aside>
       </div>
 
-      {/* Checkout Modal */}
-      {checkoutOpen && (
+      {/* Request to Publish Modal (for Templates 06-50 — no payment shown) */}
+      {requestModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-          <div className="w-full max-w-lg border border-[#171717]/15 bg-[#F8F4EC] p-7">
-            <p className="text-xs tracking-[0.2em] uppercase text-[#702C38]">
-              {paymentMode === 'razorpay' ? 'Razorpay Secure Checkout' : 'Development Test Checkout'}
+          <div className="w-full max-w-md border border-[#D8B878]/50 bg-[#F8F4EC] p-7 text-[#171717]">
+            <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
+              Omtecho Studio
             </p>
             <h2 className="font-editorial mt-2 text-3xl font-medium">
-              Publish /invite/{invitation.slug}
+              Enquire to publish this template
             </h2>
-            <p className="mt-2 text-xs text-[#171717]/70">
-              Select a package to unlock publishing, shareable URL hosting, and guest RSVP tracking.
-              {paymentMode === 'test' &&
-                ' Live Razorpay credentials are not set yet—server-side test verification is active so you can complete the full publish flow.'}
+            <p className="mt-2.5 text-sm leading-relaxed text-[#171717]/75">
+              Templates 01 to 05 are free to publish immediately. For{' '}
+              <strong>{activeTemplate?.name || invitation.templateSlug}</strong>, your draft is saved
+              — send a quick enquiry to our studio to activate it.
             </p>
-
-            <div className="mt-5 grid gap-2.5">
-              {PACKAGE_PLANS.slice(0, 3).map((plan) => (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => setSelectedTier(plan.id)}
-                  className={`flex items-center justify-between border px-4 py-3 text-left transition-colors ${
-                    selectedTier === plan.id
-                      ? 'border-[#702C38] bg-white'
-                      : 'border-[#171717]/15 bg-white/60'
-                  }`}
-                >
-                  <div>
-                    <p className="text-sm font-semibold">{plan.name}</p>
-                    <p className="text-xs text-[#171717]/60">{plan.audience}</p>
-                  </div>
-                  <span className="tabular-nums text-base font-semibold">{formatINR(plan.price)}</span>
-                </button>
-              ))}
-            </div>
-
-            {paymentError && (
-              <p className="mt-4 border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {paymentError}
-              </p>
-            )}
 
             <div className="mt-6 flex flex-wrap justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setCheckoutOpen(false)}
-                className="border border-[#171717]/20 px-4 py-2.5 text-xs font-medium"
+                onClick={() => setRequestModalOpen(false)}
+                className="border border-[#171717]/20 bg-white px-4 py-2.5 text-xs font-medium hover:border-[#171717]"
               >
-                Cancel
+                Close
               </button>
-              <button
-                type="button"
-                disabled={paying}
-                onClick={() => void handleCompleteTestCheckout('fail')}
-                className="border border-red-300 px-4 py-2.5 text-xs font-medium text-red-700"
+              <a
+                href={`mailto:omtecho.tech@gmail.com?subject=${encodeURIComponent(
+                  `Template Publish Request — ${invitation.slug}`
+                )}`}
+                className="border border-[#702C38]/35 bg-white px-4 py-2.5 text-xs font-semibold text-[#702C38] hover:border-[#702C38]"
               >
-                Simulate Failure
-              </button>
-              <button
-                type="button"
-                disabled={paying}
-                onClick={() => void handleCompleteTestCheckout('success')}
-                className="bg-[#702C38] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
+                Email Studio
+              </a>
+              <Link
+                to="/#custom-enquiry"
+                className="bg-[#702C38] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28]"
               >
-                {paying ? 'Verifying...' : 'Complete Payment & Publish'}
-              </button>
+                Send Enquiry
+              </Link>
             </div>
           </div>
         </div>
