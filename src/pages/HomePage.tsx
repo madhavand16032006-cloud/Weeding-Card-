@@ -228,7 +228,7 @@ export function HomePage() {
                     {tpl.name}
                   </Link>
                   <span className="tabular-nums text-xs font-medium text-[#171717]/75">
-                    {formatINR(tpl.price)}
+                    {tpl.price === 0 ? 'Free' : formatINR(tpl.price)}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-[#171717]/60">

@@ -199,7 +199,7 @@ export function TemplatePreviewPage() {
               {template.number}. {template.name}
             </p>
             <p className="mt-0.5 text-[11px] text-[#171717]/55">
-              Demo preview · {template.category} · {formatINR(template.price)}
+              Demo preview · {template.category} · {template.price === 0 ? 'Free' : formatINR(template.price)}
             </p>
           </div>
         </div>

@@ -7,6 +7,7 @@ import { createServer as createViteServer } from 'vite';
 import {
   PACKAGE_PLANS,
   buildDemoContent,
+  isFreeTemplateSlug,
 } from './src/config/templates.ts';
 import {
   createInvitationSchema,
@@ -714,7 +715,7 @@ async function bootstrapServer() {
         res.status(403).json({ error: 'Forbidden' });
         return;
       }
-      if (!inv.isPaid && req.user!.role !== 'admin') {
+      if (!inv.isPaid && !isFreeTemplateSlug(inv.templateSlug) && req.user!.role !== 'admin') {
         res.status(402).json({ error: 'Complete checkout to unlock publishing for this invitation' });
         return;
       }

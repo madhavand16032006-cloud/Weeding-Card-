@@ -216,7 +216,7 @@ export function MarketplacePage() {
                     {tpl.number}. {tpl.name}
                   </h2>
                   <span className="tabular-nums text-sm font-semibold text-[#171717]">
-                    {formatINR(tpl.price)}
+                    {tpl.price === 0 ? 'Free' : formatINR(tpl.price)}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-[#171717]/60">

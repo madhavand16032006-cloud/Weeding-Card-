@@ -17,6 +17,7 @@ import {
   INITIAL_SITE_CONTENT,
   TEMPLATES_SEED,
   buildDemoContent,
+  isFreeTemplateSlug,
 } from '../src/config/templates.ts';
 
 export interface StoredUser extends UserProfile {
@@ -206,6 +207,10 @@ export async function ensureDbReady(): Promise<void> {
         } else if (missing.length > 0) {
           await mongoDb.collection<TemplateConfig>('templates').insertMany(missing.map((t) => ({ ...t })));
         }
+        await mongoDb.collection<TemplateConfig>('templates').updateMany(
+          { slug: { $in: TEMPLATES_SEED.filter((t) => isFreeTemplateSlug(t.slug)).map((t) => t.slug) }, price: { $ne: 0 } },
+          { $set: { price: 0 } }
+        );
         return;
       } catch (err) {
         console.error('MongoDB connection unavailable; falling back to local document store:', err instanceof Error ? err.message : 'unknown error');
@@ -217,12 +222,23 @@ export async function ensureDbReady(): Promise<void> {
     const localDb = readLocalDb();
     const localIds = new Set(localDb.templates.map((t) => t.id));
     const missingLocal = TEMPLATES_SEED.filter((t) => !localIds.has(t.id));
+    let localDirty = false;
     if (missingLocal.length > 0) {
       localDb.templates = [...localDb.templates, ...missingLocal.map((t) => ({ ...t }))];
       localDb.siteContent = {
         ...localDb.siteContent,
         heroSubtitle: INITIAL_SITE_CONTENT.heroSubtitle,
       };
+      localDirty = true;
+    }
+    localDb.templates = localDb.templates.map((t) => {
+      if (isFreeTemplateSlug(t.slug) && t.price !== 0) {
+        localDirty = true;
+        return { ...t, price: 0 };
+      }
+      return t;
+    });
+    if (localDirty) {
       writeLocalDb(localDb);
     }
   })();

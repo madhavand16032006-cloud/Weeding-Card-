@@ -118,6 +118,19 @@ export const DEFAULT_SECTIONS: InvitationSectionConfig[] = [
   { type: 'wishes', label: 'Blessings Wall', enabled: true, sortOrder: 9 },
 ];
 
+export const FREE_TEMPLATE_SLUGS = new Set<string>([
+  'thirumana-mangalyam',
+  'maharaja-royale',
+  'floral-romance',
+  'eternal-elegance',
+  'divine-blessings',
+]);
+
+export function isFreeTemplateSlug(slug?: string): boolean {
+  if (!slug) return false;
+  return FREE_TEMPLATE_SLUGS.has(slug.trim().toLowerCase());
+}
+
 export const TEMPLATES_SEED: TemplateConfig[] = [
   {
     id: 'tpl-01',
@@ -129,7 +142,7 @@ export const TEMPLATES_SEED: TemplateConfig[] = [
     themeTags: ['Tamil', 'Temple', 'Maroon', 'Gold', 'Kolam'],
     description:
       'Dravidian temple gopuram archways, glowing brass kuthuvilakku lamps, and sacred kolam motifs rendered in royal maroon and antique gold.',
-    price: 999,
+    price: 0,
     currency: 'INR',
     tier: 'premium',
     artworkUrl: '/src/assets/images/tpl_thirumana_mangalyam_1798382659082.jpg',
@@ -160,7 +173,7 @@ export const TEMPLATES_SEED: TemplateConfig[] = [
     themeTags: ['Palace', 'Peacock', 'Burgundy', 'Gold', 'Grand'],
     description:
       'Opulent jharokha scalloped arches adorned with gilded peacock filigree and warm velvet tones crafted for palace and royal receptions.',
-    price: 1299,
+    price: 0,
     currency: 'INR',
     tier: 'luxury',
     artworkUrl: '/src/assets/images/tpl_maharaja_royale_1798382659529.jpg',
@@ -191,7 +204,7 @@ export const TEMPLATES_SEED: TemplateConfig[] = [
     themeTags: ['Pastel', 'Watercolor', 'Rose', 'Garden', 'Soft'],
     description:
       'Hand-painted watercolor garden roses, ivory peonies, and sage eucalyptus drifting softly over textured cotton stationery.',
-    price: 799,
+    price: 0,
     currency: 'INR',
     tier: 'premium',
     artworkUrl: '/src/assets/images/tpl_floral_romance_1798382660519.jpg',
@@ -222,7 +235,7 @@ export const TEMPLATES_SEED: TemplateConfig[] = [
     themeTags: ['Minimal', 'Ivory', 'Champagne', 'Editorial', 'Clean'],
     description:
       'Architectural minimalism in warm ivory and brushed champagne gold, led by sweeping editorial serifs and unhurried whitespace.',
-    price: 499,
+    price: 0,
     currency: 'INR',
     tier: 'basic',
     previewImageUrl: '',
@@ -252,7 +265,7 @@ export const TEMPLATES_SEED: TemplateConfig[] = [
     themeTags: ['Traditional', 'Saffron', 'Gold', 'Ganesha', 'Sacred'],
     description:
       'Auspicious lotus-mandala linework and original stylized Ganesha emblem steeped in temple saffron, vermilion, and burnished gold.',
-    price: 799,
+    price: 0,
     currency: 'INR',
     tier: 'premium',
     previewImageUrl: '',

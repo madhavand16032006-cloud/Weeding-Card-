@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
 import { QrCodeCard } from '../components/QrCodeCard.tsx';
-import { PACKAGE_PLANS, TEMPLATES_SEED } from '../config/templates.ts';
+import { PACKAGE_PLANS, TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import { TemplateRenderer } from '../templates/TemplateRenderer.tsx';
@@ -256,7 +256,7 @@ export function EditorPage() {
   const handlePublishClick = async () => {
     if (!invitation) return;
     await persistNow(invitation);
-    if (!invitation.isPaid && user?.role !== 'admin') {
+    if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug) && user?.role !== 'admin') {
       setCheckoutOpen(true);
       setPaymentError('');
       return;
@@ -319,6 +319,7 @@ export function EditorPage() {
 
   const activeTemplate =
     templates.find((t) => t.slug === invitation.templateSlug) || templates[0];
+  const isFreeTemplate = isFreeTemplateSlug(invitation.templateSlug);
   const liveUrl = getPublicInvitationUrl(invitation.slug);
   const whatsappUrl = buildWhatsappShareUrl(
     liveUrl,
@@ -374,6 +375,8 @@ export function EditorPage() {
               ? 'Published · Manage'
               : invitation.isPaid || user?.role === 'admin'
               ? 'Publish Live'
+              : isFreeTemplate
+              ? 'Publish Free'
               : 'Checkout & Publish'}
           </button>
         </div>
@@ -1027,7 +1030,11 @@ export function EditorPage() {
             <div className="flex items-center justify-between text-xs">
               <span className="text-[#171717]/60">Plan Entitlement</span>
               <span className="font-medium capitalize">
-                {invitation.isPaid ? `${invitation.packageTier} (Paid)` : 'Draft (Unpaid)'}
+                {invitation.isPaid
+                  ? `${invitation.packageTier} (Paid)`
+                  : isFreeTemplate
+                  ? 'Free (No Payment Required)'
+                  : 'Draft (Unpaid)'}
               </span>
             </div>
 
