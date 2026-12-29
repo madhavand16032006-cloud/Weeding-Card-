@@ -286,21 +286,32 @@ export function CustomerDashboardPage() {
             {orders.length === 0 ? (
               <p className="p-10 text-center text-sm text-[#171717]/60">No orders recorded yet.</p>
             ) : (
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className="w-full min-w-[780px] text-left text-sm">
                 <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
                   <tr>
                     <th className="px-5 py-3 font-medium">Order ID</th>
+                    <th className="px-5 py-3 font-medium">Payment / UTR ID</th>
+                    <th className="px-5 py-3 font-medium">Method</th>
                     <th className="px-5 py-3 font-medium">Invitation Slug</th>
                     <th className="px-5 py-3 font-medium">Package</th>
                     <th className="px-5 py-3 font-medium text-right">Amount</th>
                     <th className="px-5 py-3 font-medium">Status</th>
                     <th className="px-5 py-3 font-medium">Date</th>
+                    <th className="px-5 py-3 font-medium text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#171717]/10">
                   {orders.map((ord) => (
                     <tr key={ord.id}>
                       <td className="px-5 py-3 font-mono text-xs">{ord.gatewayOrderId}</td>
+                      <td className="px-5 py-3 font-mono text-xs text-[#171717]/70">
+                        {ord.gatewayPaymentId || '—'}
+                      </td>
+                      <td className="px-5 py-3 text-xs capitalize text-[#171717]/70">
+                        {ord.paymentMethod === 'upi' && ord.paymentMode === 'test'
+                          ? 'UPI Direct'
+                          : ord.paymentMethod || ord.paymentMode}
+                      </td>
                       <td className="px-5 py-3 text-xs">
                         {ord.paymentStatus === 'paid' ? (
                           `/invite/${ord.invitationSlug}`
@@ -312,9 +323,30 @@ export function CustomerDashboardPage() {
                       <td className="px-5 py-3 text-right tabular-nums text-xs font-medium">
                         {formatINR(ord.amount)}
                       </td>
-                      <td className="px-5 py-3 text-xs font-medium capitalize">{ord.paymentStatus}</td>
+                      <td className="px-5 py-3 text-xs font-medium capitalize">
+                        {ord.paymentStatus === 'created' && ord.paymentMethod === 'upi' && ord.gatewayPaymentId
+                          ? 'Pending verification'
+                          : ord.paymentStatus}
+                      </td>
                       <td className="px-5 py-3 tabular-nums text-xs text-[#171717]/60">
                         {formatShortDate(ord.createdAt)}
+                      </td>
+                      <td className="px-5 py-3 text-right text-xs">
+                        {ord.paymentStatus === 'paid' ? (
+                          <Link
+                            to={`/share/${ord.invitationId}`}
+                            className="font-medium text-[#2A5842] hover:underline"
+                          >
+                            Link &amp; QR
+                          </Link>
+                        ) : (
+                          <Link
+                            to={`/checkout/${ord.invitationId}`}
+                            className="font-medium text-[#702C38] hover:underline"
+                          >
+                            {ord.paymentStatus === 'failed' ? 'Retry' : 'Pay / Check'}
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

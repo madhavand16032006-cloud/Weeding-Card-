@@ -175,7 +175,7 @@ export function ShareLinkQrPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F4EC] text-[#171717]">
-      <header className="border-b border-[#171717]/12 bg-white">
+      <header className="sticky top-0 z-50 border-b border-[#171717]/12 bg-white">
         <div className="mx-auto flex h-14 max-w-[1040px] items-center justify-between gap-4 px-4 lg:px-8">
           <Link
             to="/dashboard"
@@ -247,7 +247,7 @@ export function ShareLinkQrPage() {
 
         <div className="mt-10 grid gap-6 md:grid-cols-[1.25fr_0.95fr]">
           {/* Share Link Card */}
-          <section className="flex flex-col justify-between border border-[#171717]/12 bg-white p-6 sm:p-8">
+          <section className="flex min-w-0 flex-col justify-between border border-[#171717]/12 bg-white p-6 sm:p-8">
             <div className="space-y-5">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#702C38]">
@@ -258,14 +258,22 @@ export function ShareLinkQrPage() {
                     readOnly
                     value={liveUrl}
                     aria-label="Live invitation URL"
-                    className="w-full border border-[#171717]/20 bg-[#F8F4EC]/50 px-3.5 py-2.5 font-mono text-xs text-[#171717]"
+                    className="w-full min-w-0 border border-[#171717]/20 bg-[#F8F4EC]/50 px-3.5 py-2.5 font-mono text-xs text-[#171717]"
                   />
                   <button
                     type="button"
                     onClick={async () => {
-                      await navigator.clipboard.writeText(liveUrl);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1800);
+                      try {
+                        await navigator.clipboard.writeText(liveUrl);
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 1800);
+                      } catch {
+                        const input = document.querySelector<HTMLInputElement>(
+                          'input[aria-label="Live invitation URL"]'
+                        );
+                        input?.select();
+                        setCopied(false);
+                      }
                     }}
                     className="inline-flex shrink-0 items-center justify-center gap-1.5 bg-[#171717] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#702C38]"
                   >

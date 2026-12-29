@@ -22,7 +22,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#171717]/10 bg-[#F8F4EC]/92 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-[#171717]/10 bg-[#F8F4EC]/92 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-8 px-6 lg:px-10">
         {/* Zone 1: Single text element wordmark */}
         <Link

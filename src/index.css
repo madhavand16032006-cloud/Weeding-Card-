@@ -252,3 +252,20 @@
   bottom: auto;
 }
 
+/* Prevent horizontal page wobble while preserving sticky positioning */
+body {
+  overflow-x: clip;
+}
+
+/* Contain fixed opening gates and sticky headers cleanly inside preview/editor frames */
+.omtecho-preview-frame .fixed.inset-0,
+.omtecho-preview-frame[data-omtecho-recolor="true"] .fixed.inset-0,
+.omtecho-preview-frame [data-omtecho-recolor="true"] .fixed.inset-0 {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  bottom: 0;
+}
+
+

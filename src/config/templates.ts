@@ -9,6 +9,11 @@ import {
 export const HERO_IMAGE_URL = '/src/assets/images/hero_wedding_editorial_1798382657792.jpg';
 export const COUPLE_PORTRAIT_URL = '/src/assets/images/couple_editorial_portrait_1798382660133.jpg';
 
+export const STUDIO_UPI_CONFIG = {
+  upiId: 'madhavand162006@oksbi',
+  payeeName: 'Omtecho Wedding Cards',
+} as const;
+
 export const PACKAGE_PLANS: PackagePlan[] = [
   {
     id: 'basic',
@@ -41,7 +46,7 @@ export const PACKAGE_PLANS: PackagePlan[] = [
     currency: 'INR',
     highlighted: true,
     features: [
-      'Full access to all 10 original templates',
+      'Full access to all 50 original templates',
       'Custom unique URL (invite/your-names)',
       'Up to 6 events with dress codes & maps',
       'Photo gallery (up to 12 photos)',

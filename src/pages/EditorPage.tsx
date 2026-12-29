@@ -303,16 +303,16 @@ export function EditorPage() {
   );
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#ECE7DD] text-[#171717]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#ECE7DD] text-[#171717]">
       {/* Editor Top Bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[#171717]/12 bg-[#F8F4EC] px-4 lg:px-6">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#171717]/12 bg-[#F8F4EC] px-3 sm:gap-4 sm:px-4 lg:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Link
             to="/dashboard"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs font-medium text-[#171717]/70 hover:text-[#171717]"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-[#171717]/70 hover:text-[#171717] sm:gap-1.5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Dashboard
+            <span className="hidden sm:inline">Dashboard</span>
           </Link>
           <span className="text-[#171717]/20">|</span>
           <p className="font-editorial truncate text-xl font-medium">
@@ -357,7 +357,7 @@ export function EditorPage() {
       </header>
 
       {/* Mobile Panel Switcher */}
-      <div className="flex border-b border-[#171717]/12 bg-white lg:hidden">
+      <div className="relative z-30 flex border-b border-[#171717]/12 bg-white lg:hidden">
         {(['edit', 'preview', 'publish'] as const).map((p) => (
           <button
             key={p}
@@ -910,25 +910,27 @@ export function EditorPage() {
 
         {/* CENTRE PANEL: Live Interactive Preview */}
         <section
-          className={`flex-1 flex-col items-center overflow-y-auto omtecho-scroll p-4 sm:p-6 lg:flex ${
+          className={`min-w-0 flex-1 flex-col items-center justify-center overflow-hidden p-3 sm:p-6 lg:flex ${
             mobilePanel === 'preview' ? 'flex' : 'hidden'
           }`}
         >
           <div
-            className={`w-full overflow-hidden bg-white shadow-xl transition-all duration-300 ${
+            className={`omtecho-preview-frame relative isolate h-full w-full overflow-hidden bg-white shadow-xl transition-all duration-300 [transform:translateZ(0)] ${
               viewport === 'mobile'
                 ? 'max-w-[390px] rounded-[28px] border-[8px] border-[#171717]'
                 : 'max-w-[960px] border border-[#171717]/15'
             }`}
           >
-            <TemplateRenderer
-              template={activeTemplate}
-              content={invitation.content}
-              theme={invitation.theme}
-              language={invitation.language}
-              mode="editor"
-              skipOpening
-            />
+            <div className="h-full w-full overflow-y-auto omtecho-scroll">
+              <TemplateRenderer
+                template={activeTemplate}
+                content={invitation.content}
+                theme={invitation.theme}
+                language={invitation.language}
+                mode="editor"
+                skipOpening
+              />
+            </div>
           </div>
         </section>
 
@@ -981,7 +983,7 @@ export function EditorPage() {
                     <Lock className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span>
-                    2. {canShareLive ? 'Payment completed' : `Pay ${formatINR(activeTemplate?.price || 499)} via Razorpay`}
+                    2. {canShareLive ? 'Payment completed' : `Pay ${formatINR(activeTemplate?.price || 499)} (UPI / Razorpay)`}
                   </span>
                 </li>
                 <li className={`flex items-center gap-2 ${isLiveShareable ? 'font-semibold text-[#2A5842]' : 'text-[#171717]/45'}`}>
@@ -1078,9 +1080,13 @@ export function EditorPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await navigator.clipboard.writeText(liveUrl);
-                    setCopiedUrl(true);
-                    setTimeout(() => setCopiedUrl(false), 1800);
+                    try {
+                      await navigator.clipboard.writeText(liveUrl);
+                      setCopiedUrl(true);
+                      setTimeout(() => setCopiedUrl(false), 1800);
+                    } catch {
+                      setCopiedUrl(false);
+                    }
                   }}
                   className="inline-flex w-full items-center justify-center gap-1.5 border border-[#171717]/20 py-2 text-xs font-medium text-[#171717]"
                 >

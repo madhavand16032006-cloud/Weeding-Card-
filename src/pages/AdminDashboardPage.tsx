@@ -88,6 +88,18 @@ export function AdminDashboardPage() {
     }
   };
 
+  const runAdminAction = async (fn: () => Promise<void>, successMessage: string) => {
+    setError('');
+    setNotice('');
+    try {
+      await fn();
+      setNotice(successMessage);
+      await loadAdmin();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save change. Please try again.');
+    }
+  };
+
   const handleSaveHero = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!siteContent) return;
@@ -309,11 +321,13 @@ export function AdminDashboardPage() {
                             <input
                               type="number"
                               defaultValue={tpl.price}
-                              onBlur={async (e) => {
+                              onBlur={(e) => {
                                 const price = Number(e.target.value);
-                                if (!Number.isNaN(price) && price !== tpl.price) {
-                                  await api.saveAdminTemplate({ ...tpl, price });
-                                  void loadAdmin();
+                                if (!Number.isNaN(price) && price >= 0 && price !== tpl.price) {
+                                  void runAdminAction(
+                                    () => api.saveAdminTemplate({ ...tpl, price }).then(() => undefined),
+                                    `Updated price for ${tpl.name} to ${formatINR(price)}.`
+                                  );
                                 }
                               }}
                               className="w-24 border border-[#171717]/15 px-2 py-1 text-right"
@@ -323,10 +337,15 @@ export function AdminDashboardPage() {
                           <td className="px-5 py-3 text-right">
                             <button
                               type="button"
-                              onClick={async () => {
-                                await api.saveAdminTemplate({ ...tpl, isActive: !tpl.isActive });
-                                void loadAdmin();
-                              }}
+                              onClick={() =>
+                                void runAdminAction(
+                                  () =>
+                                    api
+                                      .saveAdminTemplate({ ...tpl, isActive: !tpl.isActive })
+                                      .then(() => undefined),
+                                  `${tpl.name} ${tpl.isActive ? 'deactivated' : 'activated'}.`
+                                )
+                              }
                               className="border border-[#171717]/20 px-3 py-1 text-xs"
                             >
                               {tpl.isActive ? 'Deactivate' : 'Activate'}
@@ -366,10 +385,18 @@ export function AdminDashboardPage() {
                             {u.id !== user?.id && (
                               <button
                                 type="button"
-                                onClick={async () => {
-                                  await api.updateAdminUser(u.id, u.status === 'active' ? 'suspended' : 'active');
-                                  void loadAdmin();
-                                }}
+                                onClick={() =>
+                                  void runAdminAction(
+                                    () =>
+                                      api
+                                        .updateAdminUser(
+                                          u.id,
+                                          u.status === 'active' ? 'suspended' : 'active'
+                                        )
+                                        .then(() => undefined),
+                                    `${u.email || u.fullName} updated.`
+                                  )
+                                }
                                 className="border border-[#171717]/20 px-3 py-1 text-xs"
                               >
                                 {u.status === 'active' ? 'Suspend' : 'Restore'}
@@ -477,10 +504,16 @@ export function AdminDashboardPage() {
                                 )}
                               </td>
                               <td className="px-4 py-3 text-xs capitalize">
-                                <p>{o.paymentMode}</p>
+                                <p>
+                                  {o.paymentMethod === 'upi' && o.paymentMode === 'test'
+                                    ? 'UPI Direct'
+                                    : o.paymentMode}
+                                </p>
                                 {o.paymentMethod && (
                                   <p className="text-[10px] uppercase text-[#171717]/55">
-                                    {o.paymentMethod}
+                                    {o.paymentMethod === 'upi' && o.paymentMode === 'test'
+                                      ? 'Verify UTR'
+                                      : o.paymentMethod}
                                   </p>
                                 )}
                               </td>
@@ -490,9 +523,15 @@ export function AdminDashboardPage() {
                               <td className="px-4 py-3 text-xs">
                                 <select
                                   value={o.paymentStatus}
-                                  onChange={async (e) => {
-                                    await api.updateAdminOrder(o.id, e.target.value as OrderRecord['paymentStatus']);
-                                    void loadAdmin();
+                                  onChange={(e) => {
+                                    const nextStatus = e.target.value as OrderRecord['paymentStatus'];
+                                    void runAdminAction(
+                                      () =>
+                                        api
+                                          .updateAdminOrder(o.id, nextStatus)
+                                          .then(() => undefined),
+                                      `Order ${o.gatewayOrderId} marked as ${nextStatus}.`
+                                    );
                                   }}
                                   className="border border-[#171717]/15 px-2 py-1 text-xs"
                                 >
@@ -506,10 +545,13 @@ export function AdminDashboardPage() {
                                 {o.paymentStatus !== 'paid' ? (
                                   <button
                                     type="button"
-                                    onClick={async () => {
-                                      await api.updateAdminOrder(o.id, 'paid');
-                                      void loadAdmin();
-                                    }}
+                                    onClick={() =>
+                                      void runAdminAction(
+                                        () =>
+                                          api.updateAdminOrder(o.id, 'paid').then(() => undefined),
+                                        `Order ${o.gatewayOrderId} approved and unlocked.`
+                                      )
+                                    }
                                     className="bg-[#702C38] px-3 py-1.5 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
                                   >
                                     Approve &amp; Unlock
@@ -571,13 +613,20 @@ export function AdminDashboardPage() {
                               )}
                               <button
                                 type="button"
-                                onClick={async () => {
-                                  await api.publishInvitation(
-                                    inv.id,
-                                    inv.status === 'published' ? 'unpublish' : 'publish'
-                                  );
-                                  void loadAdmin();
-                                }}
+                                onClick={() =>
+                                  void runAdminAction(
+                                    () =>
+                                      api
+                                        .publishInvitation(
+                                          inv.id,
+                                          inv.status === 'published' ? 'unpublish' : 'publish'
+                                        )
+                                        .then(() => undefined),
+                                    `Invitation /invite/${inv.slug} ${
+                                      inv.status === 'published' ? 'unpublished' : 'published'
+                                    }.`
+                                  )
+                                }
                                 className="border border-[#171717]/20 px-3 py-1 text-xs"
                               >
                                 {inv.status === 'published' ? 'Unpublish' : 'Publish'}

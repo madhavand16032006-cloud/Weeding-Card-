@@ -184,7 +184,7 @@ export function TemplatePreviewPage() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#E9E4DA]">
       {/* Preview Toolbar */}
-      <header className="z-40 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#171717]/12 bg-[#F8F4EC] px-4 py-3 lg:px-8">
+      <header className="z-50 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#171717]/12 bg-[#F8F4EC] px-4 py-3 lg:px-8">
         <div className="flex items-center gap-4">
           <Link
             to="/templates"
@@ -343,7 +343,7 @@ export function TemplatePreviewPage() {
       {/* Viewport-Locked Interactive Preview Stage */}
       <div className="flex flex-1 items-center justify-center overflow-hidden p-3 sm:p-6">
         <div
-          className={`relative h-full w-full overflow-hidden bg-white shadow-2xl transition-all duration-300 [transform:translateZ(0)] ${
+          className={`omtecho-preview-frame relative isolate h-full w-full overflow-hidden bg-white shadow-2xl transition-all duration-300 [transform:translateZ(0)] ${
             viewport === 'mobile'
               ? 'max-w-[400px] rounded-[28px] border-[8px] border-[#171717]'
               : 'max-w-[1180px] border border-[#171717]/15'
