@@ -107,6 +107,13 @@ import {
   verifyPaymentUnlockToken,
   verifyRazorpayPaymentWithGateway,
 } from './api/_lib/razorpay.ts';
+import {
+  askOmtechoAssistant,
+  formatGeminiError,
+  generateWeddingCopy,
+  isGeminiConfigured,
+  recommendTemplates,
+} from './api/_lib/gemini.ts';
 
 interface AuthedRequest extends Request {
   user?: StoredUser;
@@ -156,6 +163,12 @@ const paymentLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000,
   max: 25,
   message: 'Too many payment requests. Please wait a few minutes and try again.',
+});
+
+const aiLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  message: 'Too many AI requests right now. Please wait a few minutes and try again.',
 });
 
 
@@ -1015,6 +1028,60 @@ async function bootstrapServer() {
       res.json({ ok: true });
     } catch {
       res.status(500).json({ error: 'Failed to delete RSVP' });
+    }
+  });
+
+  // ---------- AI ASSISTANT (Server-Side Gemini Interactions API) ----------
+  app.use('/api/ai', (req: Request, res: Response, next: NextFunction) => {
+    if (applyPaymentCors(req, res)) return;
+    next();
+  });
+
+  app.get('/api/ai/status', (_req, res) => {
+    res.json({ enabled: isGeminiConfigured() });
+  });
+
+  app.post('/api/ai/wedding-copy', aiLimiter, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const copy = await generateWeddingCopy({
+        groomName: typeof body.groomName === 'string' ? body.groomName : '',
+        brideName: typeof body.brideName === 'string' ? body.brideName : '',
+        groomParents: typeof body.groomParents === 'string' ? body.groomParents : '',
+        brideParents: typeof body.brideParents === 'string' ? body.brideParents : '',
+        weddingDate: typeof body.weddingDate === 'string' ? body.weddingDate : '',
+        venueName: typeof body.venueName === 'string' ? body.venueName : '',
+        language: typeof body.language === 'string' ? body.language : 'en',
+        tone: typeof body.tone === 'string' ? body.tone : 'traditional',
+        notes: typeof body.notes === 'string' ? body.notes : '',
+      });
+      res.json({ copy });
+    } catch (error) {
+      const mapped = formatGeminiError(error);
+      res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  app.post('/api/ai/recommend', aiLimiter, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const query = typeof body.query === 'string' ? body.query : '';
+      const recommendations = await recommendTemplates(query);
+      res.json({ recommendations });
+    } catch (error) {
+      const mapped = formatGeminiError(error);
+      res.status(mapped.status).json({ error: mapped.message });
+    }
+  });
+
+  app.post('/api/ai/chat', aiLimiter, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const reply = await askOmtechoAssistant(body.messages);
+      res.json({ reply });
+    } catch (error) {
+      const mapped = formatGeminiError(error);
+      res.status(mapped.status).json({ error: mapped.message });
     }
   });
 

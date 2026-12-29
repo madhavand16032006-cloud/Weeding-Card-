@@ -398,7 +398,7 @@ export function HomePage() {
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Scroll back to top"
-          className="fixed bottom-5 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-[#D8B878]/70 bg-[#702C38] text-[#F8F4EC] shadow-lg transition-transform hover:scale-105 hover:bg-[#521E28]"
+          className="fixed bottom-16 right-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-[#D8B878]/70 bg-[#171717] text-[#F8F4EC] shadow-lg transition-transform hover:scale-105 hover:bg-[#702C38] sm:bottom-[68px] sm:right-5"
         >
           <ArrowUp className="h-4 w-4" />
         </button>

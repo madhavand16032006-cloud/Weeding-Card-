@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, Search } from 'lucide-react';
+import { Eye, Loader2, Search, Sparkles } from 'lucide-react';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
 import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
@@ -38,6 +38,37 @@ export function MarketplacePage() {
   const [sortBy, setSortBy] = useState<'number' | 'freeFirst' | 'priceAsc' | 'priceDesc'>('number');
   const [creatingSlug, setCreatingSlug] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [aiQuery, setAiQuery] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiMatches, setAiMatches] = useState<Array<{ template: TemplateConfig; reason: string }>>([]);
+
+  const handleAiFind = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = aiQuery.trim();
+    if (!clean) return;
+    setAiLoading(true);
+    setAiError('');
+    try {
+      const res = await api.recommendTemplatesWithAi(clean);
+      const mapped = res.recommendations
+        .map((r) => {
+          const template = templates.find((t) => t.slug === r.slug);
+          return template ? { template, reason: r.reason } : null;
+        })
+        .filter((item): item is { template: TemplateConfig; reason: string } => Boolean(item));
+      setAiMatches(mapped);
+      if (mapped.length === 0) {
+        setAiError('No exact template matches returned. Try describing your theme or budget differently.');
+      }
+    } catch (err) {
+      setAiError(
+        err instanceof Error ? err.message : 'Unable to get AI template recommendations right now.'
+      );
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   useEffect(() => {
     api
@@ -181,6 +212,105 @@ export function MarketplacePage() {
                 </button>
               );
             })}
+          </div>
+          {/* AI Template Finder */}
+          <div className="border border-[#D8B878]/60 bg-white p-4 sm:p-5">
+            <form
+              onSubmit={handleAiFind}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            >
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor="ai-template-finder"
+                  className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#702C38]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI Template Finder
+                </label>
+                <input
+                  id="ai-template-finder"
+                  type="text"
+                  value={aiQuery}
+                  onChange={(e) => setAiQuery(e.target.value)}
+                  placeholder="Describe your wedding (e.g. Madurai temple theme under ₹1000, or free floral card)"
+                  className="w-full border border-[#171717]/15 bg-[#F8F4EC]/50 px-3.5 py-2.5 text-sm text-[#171717] focus:border-[#702C38] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={aiLoading || !aiQuery.trim()}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 bg-[#702C38] px-5 py-2.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50 sm:self-end"
+              >
+                {aiLoading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Matching...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Find with AI
+                  </>
+                )}
+              </button>
+            </form>
+
+            {aiError && (
+              <p className="mt-3 border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+                {aiError}
+              </p>
+            )}
+
+            {aiMatches.length > 0 && (
+              <div className="mt-4 border-t border-[#171717]/10 pt-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#171717]">Top AI Picks</p>
+                  <button
+                    type="button"
+                    onClick={() => setAiMatches([])}
+                    className="text-xs text-[#171717]/60 hover:text-[#171717] hover:underline"
+                  >
+                    Clear picks
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {aiMatches.map(({ template, reason }) => (
+                    <div
+                      key={template.slug}
+                      className="flex flex-col justify-between border border-[#171717]/12 bg-[#F8F4EC]/60 p-3.5"
+                    >
+                      <div>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="font-editorial text-xl font-medium text-[#171717]">
+                            {template.number}. {template.name}
+                          </p>
+                          <span className="shrink-0 tabular-nums text-xs font-semibold text-[#702C38]">
+                            {isFreeTemplateSlug(template.slug) ? 'Free' : formatINR(template.price)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-[#171717]/70">{reason}</p>
+                      </div>
+                      <div className="mt-3 flex gap-2">
+                        <Link
+                          to={`/templates/${template.slug}`}
+                          className="inline-flex flex-1 items-center justify-center border border-[#171717]/20 bg-white px-3 py-1.5 text-[11px] font-medium hover:border-[#171717]"
+                        >
+                          Preview
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={creatingSlug === template.slug}
+                          onClick={() => handleCustomize(template)}
+                          className="inline-flex flex-1 items-center justify-center bg-[#171717] px-3 py-1.5 text-[11px] font-medium text-[#F8F4EC] hover:bg-[#702C38] disabled:opacity-50"
+                        >
+                          Customise
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

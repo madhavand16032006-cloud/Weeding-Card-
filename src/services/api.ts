@@ -741,4 +741,45 @@ export const api = {
       body: JSON.stringify(content),
     });
   },
+
+  generateAiWeddingCopy: (payload: {
+    groomName?: string;
+    brideName?: string;
+    groomParents?: string;
+    brideParents?: string;
+    weddingDate?: string;
+    venueName?: string;
+    language?: InvitationLanguage;
+    tone?: 'traditional' | 'royal' | 'modern' | 'poetic';
+    notes?: string;
+  }) =>
+    apiRequest<{
+      copy: {
+        blessingLine: string;
+        greetingHeading: string;
+        invitationMessage: string;
+        hashtag: string;
+        whatsappCaption: string;
+      };
+    }>('/api/ai/wedding-copy', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  recommendTemplatesWithAi: (query: string) =>
+    apiRequest<{
+      recommendations: Array<{
+        slug: string;
+        reason: string;
+      }>;
+    }>('/api/ai/recommend', {
+      method: 'POST',
+      body: JSON.stringify({ query }),
+    }),
+
+  askAiAssistant: (messages: Array<{ role: 'user' | 'assistant'; text: string }>) =>
+    apiRequest<{ reply: string }>('/api/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    }),
 };

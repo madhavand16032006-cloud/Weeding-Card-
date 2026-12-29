@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { AiHelpWidget } from './components/AiHelpWidget.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
 import { testConnection } from './lib/firebase.ts';
@@ -65,6 +66,7 @@ export default function App() {
             <Route path="/admin" element={<AdminDashboardPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          <AiHelpWidget />
         </BrowserRouter>
       </AuthProvider>
     </ErrorBoundary>

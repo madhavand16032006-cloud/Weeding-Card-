@@ -18,6 +18,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AiInvitationWriter } from '../components/AiInvitationWriter.tsx';
 import { ColorThemePanel } from '../components/ColorThemePanel.tsx';
 import { QrCodeCard } from '../components/QrCodeCard.tsx';
 import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
@@ -427,6 +428,23 @@ export function EditorPage() {
                     <option value="ml">മലയാളം (Malayalam)</option>
                   </select>
                 </div>
+
+                <AiInvitationWriter
+                  content={invitation.content}
+                  language={invitation.language}
+                  onApply={(patch) =>
+                    mutate((p) => ({
+                      ...p,
+                      content: {
+                        ...p.content,
+                        blessingLine: patch.blessingLine || p.content.blessingLine,
+                        greetingHeading: patch.greetingHeading || p.content.greetingHeading,
+                        invitationMessage: patch.invitationMessage || p.content.invitationMessage,
+                        ...(patch.hashtag ? { hashtag: patch.hashtag } : {}),
+                      },
+                    }))
+                  }
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
