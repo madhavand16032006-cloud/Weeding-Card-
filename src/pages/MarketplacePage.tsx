@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, Loader2, Search, Sparkles } from 'lucide-react';
+import { Loader2, Search, Sparkles } from 'lucide-react';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
-import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
+import { TemplatePhoneCard } from '../components/TemplatePhoneCard.tsx';
 import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
@@ -136,7 +136,7 @@ export function MarketplacePage() {
     <div className="min-h-screen bg-[#F8F4EC] text-[#171717]">
       <Navbar />
 
-      <main className="mx-auto max-w-[1280px] px-6 py-14 lg:px-10">
+      <main className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-14 lg:px-10">
         <div className="flex flex-col gap-4 border-b border-[#171717]/12 pb-8 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#702C38]">
@@ -340,47 +340,15 @@ export function MarketplacePage() {
             </button>
           </div>
         ) : (
-          <div className="mt-10 grid gap-x-7 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((tpl) => (
-              <article key={tpl.id} className="group flex flex-col">
-                <Link
-                  to={`/templates/${tpl.slug}`}
-                  className="overflow-hidden border border-[#171717]/10 bg-white"
-                >
-                  <TemplateCardThumbnail template={tpl} />
-                </Link>
-                <div className="mt-4 flex items-baseline justify-between gap-2">
-                  <h2 className="font-editorial text-2xl font-medium text-[#171717]">
-                    {tpl.number}. {tpl.name}
-                  </h2>
-                  <span className={`tabular-nums text-sm font-semibold ${isFreeTemplateSlug(tpl.slug) ? 'text-[#702C38]' : 'text-[#171717]'}`}>
-                    {isFreeTemplateSlug(tpl.slug) ? 'Free' : formatINR(tpl.price)}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-[#171717]/60">
-                  {tpl.category} · {tpl.tamilName}
-                </p>
-                <p className="mt-2.5 flex-1 text-sm leading-relaxed text-[#171717]/72">
-                  {tpl.description}
-                </p>
-                <div className="mt-5 grid grid-cols-2 gap-3">
-                  <Link
-                    to={`/templates/${tpl.slug}`}
-                    className="inline-flex items-center justify-center gap-1.5 border border-[#171717]/25 px-4 py-2.5 text-xs font-medium text-[#171717] transition-colors hover:border-[#171717]"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    Preview
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={creatingSlug === tpl.slug}
-                    onClick={() => handleCustomize(tpl)}
-                    className="inline-flex items-center justify-center bg-[#702C38] px-4 py-2.5 text-xs font-medium text-[#F8F4EC] transition-colors hover:bg-[#521E28] disabled:opacity-50"
-                  >
-                    {creatingSlug === tpl.slug ? 'Creating...' : 'Customise'}
-                  </button>
-                </div>
-              </article>
+          <div className="mt-8 grid grid-cols-2 gap-x-3.5 gap-y-7 sm:mt-10 sm:gap-x-5 sm:gap-y-10 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-6">
+            {filtered.map((tpl, idx) => (
+              <TemplatePhoneCard
+                key={tpl.id}
+                template={tpl}
+                index={idx}
+                creating={creatingSlug === tpl.slug}
+                onPersonalise={(t) => void handleCustomize(t)}
+              />
             ))}
           </div>
         )}

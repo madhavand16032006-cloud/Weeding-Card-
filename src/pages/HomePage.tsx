@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUp, ChevronDown, Sparkles } from 'lucide-react';
 import { CustomEnquirySection } from '../components/CustomEnquirySection.tsx';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
 import { ReviewsFeedbackHub } from '../components/ReviewsFeedbackHub.tsx';
 import { SafeImage } from '../components/SafeImage.tsx';
-import { TemplateCardThumbnail } from '../components/TemplateCardThumbnail.tsx';
+import { TemplatePhoneCard } from '../components/TemplatePhoneCard.tsx';
 import {
   HERO_IMAGE_URL,
   INITIAL_SITE_CONTENT,
   PACKAGE_PLANS,
   TEMPLATES_SEED,
-  isFreeTemplateSlug,
 } from '../config/templates.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import type { SiteContentConfig, TemplateConfig } from '../types/index.ts';
 import { formatINR } from '../utils/format.ts';
@@ -28,11 +28,33 @@ const QUICK_LINKS = [
 ];
 
 export function HomePage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [templates, setTemplates] = useState<TemplateConfig[]>(TEMPLATES_SEED);
   const [siteContent, setSiteContent] = useState<SiteContentConfig>(INITIAL_SITE_CONTENT);
   const [openFaq, setOpenFaq] = useState<string | null>(INITIAL_SITE_CONTENT.faqs[0]?.id || null);
   const [sealBroken, setSealBroken] = useState(false);
   const [showTop, setShowTop] = useState(false);
+  const [creatingSlug, setCreatingSlug] = useState<string | null>(null);
+
+  const handlePersonalise = async (tpl: TemplateConfig) => {
+    if (!user) {
+      navigate(`/auth?next=${encodeURIComponent(`/templates/${tpl.slug}`)}`);
+      return;
+    }
+    setCreatingSlug(tpl.slug);
+    try {
+      const res = await api.createInvitation({
+        templateSlug: tpl.slug,
+        language: tpl.bodyFont === 'tamil' ? 'ta' : 'en',
+      });
+      navigate(`/editor/${res.invitation.id}`);
+    } catch {
+      navigate(`/templates/${tpl.slug}`);
+    } finally {
+      setCreatingSlug(null);
+    }
+  };
 
   useEffect(() => {
     api
@@ -212,30 +234,15 @@ export function HomePage() {
             </Link>
           </div>
 
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {featured.map((tpl) => (
-              <div key={tpl.id} className="group flex flex-col">
-                <Link
-                  to={`/templates/${tpl.slug}`}
-                  className="overflow-hidden border border-[#171717]/10 bg-[#F8F4EC]"
-                >
-                  <TemplateCardThumbnail template={tpl} />
-                </Link>
-                <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <Link
-                    to={`/templates/${tpl.slug}`}
-                    className="font-editorial text-xl font-medium text-[#171717] group-hover:text-[#702C38]"
-                  >
-                    {tpl.name}
-                  </Link>
-                  <span className={`tabular-nums text-xs ${isFreeTemplateSlug(tpl.slug) ? 'font-semibold text-[#702C38]' : 'font-medium text-[#171717]/75'}`}>
-                    {isFreeTemplateSlug(tpl.slug) ? 'Free' : formatINR(tpl.price)}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#171717]/60">
-                  {tpl.category} · {tpl.tamilName}
-                </p>
-              </div>
+          <div className="mt-8 grid grid-cols-2 gap-x-3.5 gap-y-7 sm:gap-x-5 sm:gap-y-9 lg:grid-cols-4 lg:gap-x-6">
+            {featured.map((tpl, idx) => (
+              <TemplatePhoneCard
+                key={tpl.id}
+                template={tpl}
+                index={idx}
+                creating={creatingSlug === tpl.slug}
+                onPersonalise={(t) => void handlePersonalise(t)}
+              />
             ))}
           </div>
         </div>
