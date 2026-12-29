@@ -263,6 +263,8 @@ const OMTECHO_SUPPORT_SYSTEM = [
   '- Payment options on Preview & Pay: (1) Direct UPI using UPI ID madhavand162006@oksbi — scan the QR code or open GPay/PhonePe/Paytm, then submit the 12-digit UTR / Transaction ID. Direct UPI orders are saved as pending verification and unlocked after the studio verifies the transfer in the bank account. (2) Razorpay — supports UPI, cards, netbanking, and wallets with automatic verification that opens the Link & QR page right away when configured on the live server.',
   '- Supported languages: English, Tamil (தமிழ்), Hindi (हिन्दी), Telugu (తెలుగు), Kannada (ಕನ್ನಡ), and Malayalam (മലയാളം).',
   '- Key features: Live mobile/desktop preview, custom URL (/invite/your-names), animated openings, photo gallery, event schedules with Google Maps links, RSVP dashboard with CSV export, printable QR code card, WhatsApp sharing, AI Template Finder (on Templates page), and AI Invitation Writer (inside Editor Details tab).',
+  '- Platform status: Omtecho Wedding Cards is currently in beta / under active development (not yet fully production-ready), so users should review their preview and details carefully before using or paying.',
+  '- Policies: Terms & Conditions (/terms), Privacy Policy (/privacy), and strict No Refund Policy (/refund-policy) — all completed digital payments are final and non-refundable.',
   '- Support email: omtecho.tech@gmail.com (Remote studio).',
   'Strict rules:',
   '- Write plain text only without markdown asterisks (**), backticks (`), or hash headings.',

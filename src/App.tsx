@@ -10,6 +10,7 @@ import { CheckoutPreviewPage } from './pages/CheckoutPreviewPage.tsx';
 import { CustomerDashboardPage } from './pages/CustomerDashboardPage.tsx';
 import { EditorPage } from './pages/EditorPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
+import { LegalPage } from './pages/LegalPage.tsx';
 import { MarketplacePage } from './pages/MarketplacePage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { PricingPage } from './pages/PricingPage.tsx';
@@ -63,6 +64,9 @@ export default function App() {
             <Route path="/share/:id" element={<ShareLinkQrPage />} />
             <Route path="/rsvp/:id" element={<RsvpDashboardPage />} />
             <Route path="/invite/:slug" element={<PublicInvitationPage />} />
+            <Route path="/terms" element={<LegalPage type="terms" />} />
+            <Route path="/privacy" element={<LegalPage type="privacy" />} />
+            <Route path="/refund-policy" element={<LegalPage type="refund" />} />
             <Route path="/admin" element={<AdminDashboardPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

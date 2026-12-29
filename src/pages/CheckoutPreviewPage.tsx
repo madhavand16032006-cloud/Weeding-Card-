@@ -106,6 +106,7 @@ export function CheckoutPreviewPage() {
   const [upiPayerPhone, setUpiPayerPhone] = useState('');
   const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentFlowStatus>('idle');
   const [payError, setPayError] = useState('');
   const [receipt, setReceipt] = useState<{
@@ -294,6 +295,11 @@ export function CheckoutPreviewPage() {
 
   const handleSubmitUpiPayment = async (e: FormEvent) => {
     e.preventDefault();
+    if (!acceptedPolicies) {
+      setPayError('Please accept the Terms & Conditions, Privacy Policy, and No Refund Policy before submitting.');
+      setPaymentStatus('failed');
+      return;
+    }
     const cleanUtr = upiUtr.trim().toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z0-9-]{6,40}$/.test(cleanUtr)) {
       setPayError('Please enter a valid 12-digit UTR / UPI Transaction Reference ID from your payment app.');
@@ -361,6 +367,11 @@ export function CheckoutPreviewPage() {
   };
 
   const handlePayNow = async () => {
+    if (!acceptedPolicies) {
+      setPayError('Please accept the Terms & Conditions, Privacy Policy, and No Refund Policy before paying.');
+      setPaymentStatus('failed');
+      return;
+    }
     const cleanName = customerName.trim() || user?.fullName || '';
     const cleanEmail = customerEmail.trim() || user?.email || '';
     const cleanPhone = upiPayerPhone.trim();
@@ -1114,6 +1125,56 @@ export function CheckoutPreviewPage() {
                       </div>
                     </div>
 
+                    <div className="border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950">
+                      <p className="font-semibold text-amber-900">
+                        Beta Notice · Not Yet Fully Production-Ready
+                      </p>
+                      <p className="mt-1">
+                        This site is still under active development. Do not rely on it for live weddings yet, and please review your preview carefully before paying. All sales are final (no refunds).
+                      </p>
+                      <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-[11px] text-[#171717]">
+                        <input
+                          type="checkbox"
+                          checked={acceptedPolicies}
+                          onChange={(e) => {
+                            setAcceptedPolicies(e.target.checked);
+                            if (e.target.checked) setPayError('');
+                          }}
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#702C38]"
+                        />
+                        <span>
+                          I understand this site is under development and agree to the{' '}
+                          <Link
+                            to="/terms"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            Terms &amp; Conditions
+                          </Link>
+                          ,{' '}
+                          <Link
+                            to="/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            Privacy Policy
+                          </Link>
+                          , and{' '}
+                          <Link
+                            to="/refund-policy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            No Refund Policy
+                          </Link>
+                          .
+                        </span>
+                      </label>
+                    </div>
+
                     {payError && (
                       <div
                         className="border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
@@ -1125,8 +1186,8 @@ export function CheckoutPreviewPage() {
 
                     <button
                       type="submit"
-                      disabled={paying}
-                      className="inline-flex w-full items-center justify-center gap-2 bg-[#702C38] px-5 py-3.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
+                      disabled={paying || !acceptedPolicies}
+                      className="inline-flex w-full items-center justify-center gap-2 bg-[#702C38] px-5 py-3.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       {paying
@@ -1182,6 +1243,56 @@ export function CheckoutPreviewPage() {
                       </div>
                     )}
 
+                    <div className="border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950">
+                      <p className="font-semibold text-amber-900">
+                        Beta Notice · Not Yet Fully Production-Ready
+                      </p>
+                      <p className="mt-1">
+                        This site is still under active development. Do not rely on it for live weddings yet, and please review your preview carefully before paying. All sales are final (no refunds).
+                      </p>
+                      <label className="mt-2.5 flex cursor-pointer items-start gap-2 text-[11px] text-[#171717]">
+                        <input
+                          type="checkbox"
+                          checked={acceptedPolicies}
+                          onChange={(e) => {
+                            setAcceptedPolicies(e.target.checked);
+                            if (e.target.checked) setPayError('');
+                          }}
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#702C38]"
+                        />
+                        <span>
+                          I understand this site is under development and agree to the{' '}
+                          <Link
+                            to="/terms"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            Terms &amp; Conditions
+                          </Link>
+                          ,{' '}
+                          <Link
+                            to="/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            Privacy Policy
+                          </Link>
+                          , and{' '}
+                          <Link
+                            to="/refund-policy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#702C38] underline underline-offset-2"
+                          >
+                            No Refund Policy
+                          </Link>
+                          .
+                        </span>
+                      </label>
+                    </div>
+
                     {payError && (
                       <div
                         className={`border px-3 py-2.5 text-xs ${
@@ -1192,7 +1303,7 @@ export function CheckoutPreviewPage() {
                         role="alert"
                       >
                         <p>{payError}</p>
-                        {(paymentStatus === 'failed' || paymentStatus === 'cancelled') && (
+                        {(paymentStatus === 'failed' || paymentStatus === 'cancelled') && acceptedPolicies && (
                           <button
                             type="button"
                             onClick={() => void handlePayNow()}
@@ -1207,9 +1318,9 @@ export function CheckoutPreviewPage() {
 
                     <button
                       type="button"
-                      disabled={paying || gatewayMode === 'loading'}
+                      disabled={paying || gatewayMode === 'loading' || !acceptedPolicies}
                       onClick={() => void handlePayNow()}
-                      className="inline-flex w-full items-center justify-center gap-2 bg-[#702C38] px-5 py-3.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
+                      className="inline-flex w-full items-center justify-center gap-2 bg-[#702C38] px-5 py-3.5 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <CreditCard className="h-4 w-4" />
                       {gatewayMode === 'loading'

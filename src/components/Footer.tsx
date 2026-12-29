@@ -49,7 +49,7 @@ export function Footer() {
         </div>
 
         <div>
-          <h3 className="font-sans text-sm font-semibold text-[#F8F4EC]">Studio</h3>
+          <h3 className="font-sans text-sm font-semibold text-[#F8F4EC]">Studio &amp; Policies</h3>
           <ul className="mt-4 space-y-2.5 text-sm text-[#F8F4EC]/70">
             <li>Address: Remote (Worldwide Online Studio)</li>
             <li>
@@ -61,6 +61,21 @@ export function Footer() {
               </a>
             </li>
             <li>
+              <Link to="/terms" className="transition-colors hover:text-[#D8B878]">
+                Terms &amp; Conditions
+              </Link>
+            </li>
+            <li>
+              <Link to="/privacy" className="transition-colors hover:text-[#D8B878]">
+                Privacy Policy
+              </Link>
+            </li>
+            <li>
+              <Link to="/refund-policy" className="transition-colors hover:text-[#D8B878]">
+                No Refund Policy
+              </Link>
+            </li>
+            <li>
               <Link to="/auth" className="transition-colors hover:text-[#D8B878]">
                 Account Sign In
               </Link>
@@ -69,10 +84,33 @@ export function Footer() {
         </div>
       </div>
 
+      <div className="border-t border-[#D8B878]/25 bg-[#3B131B]">
+        <div className="mx-auto max-w-[1280px] px-6 py-3 text-xs leading-relaxed text-[#F8F4EC]/80 lg:px-10">
+          <strong className="text-[#D8B878]">Beta / Under Development Notice:</strong> This website is not yet fully production-ready. Please review all details carefully before using or paying, and read our{' '}
+          <Link to="/terms" className="underline underline-offset-2 hover:text-[#D8B878]">
+            Terms
+          </Link>
+          ,{' '}
+          <Link to="/privacy" className="underline underline-offset-2 hover:text-[#D8B878]">
+            Privacy Policy
+          </Link>
+          , and{' '}
+          <Link to="/refund-policy" className="underline underline-offset-2 hover:text-[#D8B878]">
+            No Refund Policy
+          </Link>
+          .
+        </div>
+      </div>
+
       <div className="border-t border-[#F8F4EC]/10">
         <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-2 px-6 py-5 text-xs text-[#F8F4EC]/55 sm:flex-row sm:items-center lg:px-10">
           <span>© {new Date().getFullYear()} Omtecho Studio. All rights reserved.</span>
-          <span>Remote Studio · omtecho.tech@gmail.com</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Link to="/terms" className="hover:text-[#D8B878]">Terms</Link>
+            <Link to="/privacy" className="hover:text-[#D8B878]">Privacy</Link>
+            <Link to="/refund-policy" className="hover:text-[#D8B878]">No Refunds</Link>
+            <span>omtecho.tech@gmail.com</span>
+          </div>
         </div>
       </div>
     </footer>
