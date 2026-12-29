@@ -1775,10 +1775,10 @@ export function buildDemoContent(templateSlug: string): InvitationContent {
 }
 
 export const INITIAL_SITE_CONTENT: SiteContentConfig = {
-  heroTitle: 'Heirloom wedding invitations, crafted for every screen.',
+  heroTitle: 'Beautiful digital wedding invitations, ready to share.',
   heroSubtitle:
-    'Select from fifty distinct wedding invitation suites—including ten animated Temple Architecture opening experiences (swinging Madurai Gopuram doors, sliding granite lintels, blooming lotus pond, pillared corridor walk, parting silk curtains, rising shore sun, cloud-veil hilltop climb, and tap-to-light brass deepam). Personalise live and share one timeless link.',
-  heroAnnouncement: 'Omtecho Studio · Remote · omtecho.tech@gmail.com',
+    'Choose from 50 handcrafted designs, add your names, photos, events, and maps in minutes, and share one link or QR code on WhatsApp—available in English, Tamil, Hindi, Telugu, Kannada, and Malayalam.',
+  heroAnnouncement: 'Digital Wedding Invitations',
   testimonials: [
     {
       id: 't-1',

@@ -591,10 +591,25 @@ export async function getFirebaseSiteContent(): Promise<SiteContentConfig> {
     const snap = await getDoc(doc(db, 'siteConfig', 'primary'));
     if (!snap.exists()) return structuredClone(INITIAL_SITE_CONTENT);
     const d = snap.data();
+    const rawTitle = String(d.heroTitle || '').trim();
+    const rawSubtitle = String(d.heroSubtitle || '').trim();
+    const rawAnnouncement = String(d.heroAnnouncement || '').trim();
+    const isLegacyAnnouncement =
+      !rawAnnouncement ||
+      /omtecho\.tech@gmail\.com/i.test(rawAnnouncement) ||
+      /omtecho studio\s*·\s*remote/i.test(rawAnnouncement);
+    const isLegacyTitle =
+      !rawTitle || rawTitle === 'Heirloom wedding invitations, crafted for every screen.';
+    const isLegacySubtitle =
+      !rawSubtitle ||
+      rawSubtitle.startsWith('Select from fifty distinct wedding invitation suites');
+
     return {
-      heroTitle: String(d.heroTitle || INITIAL_SITE_CONTENT.heroTitle),
-      heroSubtitle: String(d.heroSubtitle || INITIAL_SITE_CONTENT.heroSubtitle),
-      heroAnnouncement: String(d.heroAnnouncement || INITIAL_SITE_CONTENT.heroAnnouncement),
+      heroTitle: isLegacyTitle ? INITIAL_SITE_CONTENT.heroTitle : rawTitle,
+      heroSubtitle: isLegacySubtitle ? INITIAL_SITE_CONTENT.heroSubtitle : rawSubtitle,
+      heroAnnouncement: isLegacyAnnouncement
+        ? INITIAL_SITE_CONTENT.heroAnnouncement
+        : rawAnnouncement,
       testimonials: Array.isArray(d.testimonials) ? d.testimonials : INITIAL_SITE_CONTENT.testimonials,
       faqs: Array.isArray(d.faqs) ? d.faqs : INITIAL_SITE_CONTENT.faqs,
     };

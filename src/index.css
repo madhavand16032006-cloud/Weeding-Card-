@@ -209,6 +209,108 @@
   animation: shimmerGold 7s linear infinite;
 }
 
+@keyframes aiHoverFloat {
+  0%, 100% {
+    transform: translateY(0px);
+    box-shadow: 0 8px 20px -4px rgba(112, 44, 56, 0.38), 0 0 14px -2px rgba(216, 184, 120, 0.45);
+  }
+  50% {
+    transform: translateY(-7px);
+    box-shadow: 0 18px 28px -6px rgba(112, 44, 56, 0.28), 0 0 22px 0px rgba(244, 219, 154, 0.72);
+  }
+}
+
+@keyframes aiGoldBorderSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes aiGoldSheen {
+  0%, 62% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.ai-help-float {
+  animation: aiHoverFloat 3.4s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.ai-help-float:hover {
+  animation-play-state: paused;
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 14px 26px -5px rgba(112, 44, 56, 0.35), 0 0 26px 2px rgba(244, 219, 154, 0.85);
+}
+
+.ai-gold-border {
+  position: relative;
+  overflow: hidden;
+  padding: 2px;
+  background: linear-gradient(135deg, #8c6626 0%, #f5dfa2 50%, #8c6626 100%);
+}
+
+.ai-gold-border::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    #6e4d18 0deg,
+    #c89c4a 45deg,
+    #fff6cf 90deg,
+    #e5c375 135deg,
+    #6e4d18 180deg,
+    #b88935 225deg,
+    #fff2ba 270deg,
+    #d8b878 315deg,
+    #6e4d18 360deg
+  );
+  animation: aiGoldBorderSpin 4.2s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ai-gold-border-panel::before {
+  width: 200%;
+  animation-duration: 7.5s;
+}
+
+.ai-gold-sheen {
+  position: relative;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.ai-gold-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 244, 200, 0.28) 50%,
+    transparent 100%
+  );
+  animation: aiGoldSheen 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -221,7 +323,10 @@
   .animate-vinyl-spin,
   .animate-lantern-rise,
   .animate-subtle-sway,
-  .gold-shimmer-text {
+  .gold-shimmer-text,
+  .ai-help-float,
+  .ai-gold-border::before,
+  .ai-gold-sheen::after {
     animation: none !important;
   }
 }

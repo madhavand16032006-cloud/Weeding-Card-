@@ -82,35 +82,35 @@ export function HomePage() {
                 to="/templates"
                 className="inline-flex items-center gap-2 bg-[#702C38] px-6 py-3 text-sm font-medium text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
               >
-                Explore 50 Templates
+                Browse Templates
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 to="/invite/madhavan-priya"
                 className="inline-flex items-center gap-2 border border-[#171717]/25 px-6 py-3 text-sm font-medium text-[#171717] transition-colors hover:border-[#171717]"
               >
-                Live Sample
+                View Live Sample
               </Link>
               <a
                 href="#custom-enquiry"
                 className="text-sm font-medium text-[#702C38] underline decoration-[#D8B878] decoration-2 underline-offset-4 hover:text-[#171717]"
               >
-                Custom Card Enquiry
+                Request Custom Card
               </a>
             </div>
 
             <div className="mt-7 grid max-w-md grid-cols-3 gap-5 border-t border-[#171717]/12 pt-4">
               <div>
                 <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">50</p>
-                <p className="text-[11px] text-[#171717]/60">Unique suites</p>
+                <p className="text-[11px] text-[#171717]/60">Unique designs</p>
+              </div>
+              <div>
+                <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">01–05</p>
+                <p className="text-[11px] text-[#171717]/60">Free to publish</p>
               </div>
               <div>
                 <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">6</p>
-                <p className="text-[11px] text-[#171717]/60">Indian scripts</p>
-              </div>
-              <div>
-                <p className="font-editorial tabular-nums text-2xl font-semibold text-[#171717]">1</p>
-                <p className="text-[11px] text-[#171717]/60">Shareable link</p>
+                <p className="text-[11px] text-[#171717]/60">Languages</p>
               </div>
             </div>
           </div>

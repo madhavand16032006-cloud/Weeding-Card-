@@ -97,12 +97,13 @@ export function AiHelpWidget() {
   return (
     <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end print:hidden sm:bottom-5 sm:right-5">
       {open && (
-        <section
-          aria-label="Omtecho AI Help"
-          className="mb-3 flex max-h-[min(500px,calc(100dvh-6rem))] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden border border-[#D8B878]/80 bg-[#F8F4EC] shadow-2xl"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between gap-3 border-b border-[#D8B878]/45 bg-[#702C38] px-4 py-3 text-[#F8F4EC]">
+        <div className="ai-gold-border ai-gold-border-panel mb-3 w-[min(360px,calc(100vw-2rem))] shadow-[0_18px_40px_-10px_rgba(23,23,23,0.45),0_0_24px_-4px_rgba(216,184,120,0.45)]">
+          <section
+            aria-label="Omtecho AI Help"
+            className="relative z-[1] flex max-h-[min(500px,calc(100dvh-6rem))] w-full flex-col overflow-hidden bg-[#F8F4EC]"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-3 border-b border-[#D8B878]/45 bg-[#702C38] px-4 py-3 text-[#F8F4EC]">
             <div className="min-w-0">
               <p className="inline-flex items-center gap-1.5 font-editorial text-xl font-medium leading-none">
                 <Sparkles className="h-4 w-4 text-[#D8B878]" />
@@ -207,19 +208,30 @@ export function AiHelpWidget() {
               <Send className="h-3.5 w-3.5" />
             </button>
           </form>
-        </section>
+          </section>
+        </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-expanded={open}
-        aria-label={open ? 'Close AI Help' : 'Ask AI Help'}
-        className="inline-flex items-center gap-2 border border-[#D8B878]/85 bg-[#702C38] px-4 py-2.5 text-xs font-semibold text-[#F8F4EC] shadow-lg transition-transform hover:scale-[1.03] hover:bg-[#521E28]"
+      <div
+        className={`ai-gold-border transition-transform duration-300 ${
+          open ? 'shadow-lg' : 'ai-help-float'
+        }`}
       >
-        {open ? <X className="h-4 w-4" /> : <Sparkles className="h-4 w-4 text-[#D8B878]" />}
-        <span>{open ? 'Close Help' : 'AI Help'}</span>
-      </button>
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-expanded={open}
+          aria-label={open ? 'Close AI Help' : 'Ask AI Help'}
+          className="ai-gold-sheen inline-flex items-center gap-2 bg-[#702C38] px-4 py-2.5 text-xs font-semibold text-[#F8F4EC] transition-colors hover:bg-[#521E28]"
+        >
+          {open ? (
+            <X className="h-4 w-4 text-[#F5DFA2]" />
+          ) : (
+            <Sparkles className="h-4 w-4 text-[#F5DFA2]" />
+          )}
+          <span>{open ? 'Close Help' : 'AI Help'}</span>
+        </button>
+      </div>
     </div>
   );
 }
