@@ -185,7 +185,7 @@ export function CustomerDashboardPage() {
           ) : (
             <div className="mt-8 grid gap-6 md:grid-cols-2">
               {invitations.map((inv) => {
-                const isUnlocked = isFreeTemplateSlug(inv.templateSlug) || inv.isPaid || user?.role === 'admin';
+                const isUnlocked = isFreeTemplateSlug(inv.templateSlug) || inv.isPaid;
                 const isLiveUnlocked = isUnlocked && inv.status === 'published';
                 return (
                 <article

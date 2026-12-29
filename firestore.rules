@@ -171,19 +171,27 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'invitationId', 'invitationSlug', 'templateSlug',
+          'templateName', 'customerName', 'customerEmail', 'customerPhone',
           'packageTier', 'amount', 'currency', 'paymentStatus', 'paymentMode',
-          'gatewayOrderId', 'gatewayPaymentId', 'createdAt', 'updatedAt'
+          'paymentMethod', 'failureReason', 'gatewayOrderId', 'gatewayPaymentId',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.userId)
         && isValidId(data.invitationId)
         && isValidSlug(data.invitationSlug)
         && isValidSlug(data.templateSlug)
+        && isOptionalString(data, 'templateName', 120)
+        && isOptionalString(data, 'customerName', 120)
+        && isOptionalString(data, 'customerEmail', 180)
+        && isOptionalString(data, 'customerPhone', 30)
         && isValidTier(data.packageTier)
         && data.amount is int && data.amount >= 0 && data.amount <= 1000000
         && data.currency == 'INR'
         && data.paymentStatus is string && data.paymentStatus in ['created', 'paid', 'failed', 'refunded']
         && data.paymentMode is string && data.paymentMode in ['razorpay', 'test']
+        && isOptionalString(data, 'paymentMethod', 40)
+        && isOptionalString(data, 'failureReason', 300)
         && data.gatewayOrderId is string && data.gatewayOrderId.size() >= 1 && data.gatewayOrderId.size() <= 120
         && isOptionalString(data, 'gatewayPaymentId', 120)
         && data.createdAt is timestamp
@@ -497,7 +505,7 @@ service cloud.firestore {
       allow create: if isVerified() && isValidId(orderId) && isValidOrder(incoming())
         && incoming().id == orderId
         && incoming().userId == request.auth.uid
-        && incoming().paymentStatus == 'created'
+        && incoming().paymentStatus in ['created', 'failed']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/invitations/$(incoming().invitationId))

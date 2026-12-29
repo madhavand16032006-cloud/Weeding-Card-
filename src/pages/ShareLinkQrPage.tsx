@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -9,6 +9,7 @@ import {
   Lock,
   MessageCircle,
   Pencil,
+  Printer,
   QrCode,
   Users,
 } from 'lucide-react';
@@ -16,17 +17,36 @@ import { QrCodeCard } from '../components/QrCodeCard.tsx';
 import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
-import type { InvitationRecord, TemplateConfig } from '../types/index.ts';
+import type { InvitationRecord, OrderRecord, TemplateConfig } from '../types/index.ts';
 import { buildWhatsappShareUrl, formatINR, formatReadableDate } from '../utils/format.ts';
 import { getPublicInvitationUrl } from '../utils/shareUrl.ts';
 
+interface ShareNavState {
+  unlockToken?: string;
+  verifiedReceipt?: {
+    gatewayOrderId: string;
+    gatewayPaymentId: string;
+    amount: number;
+    method?: string;
+  };
+}
+
 export function ShareLinkQrPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
+  const navState = (location.state || {}) as ShareNavState;
 
   const [templates, setTemplates] = useState<TemplateConfig[]>(TEMPLATES_SEED);
   const [invitation, setInvitation] = useState<InvitationRecord | null>(null);
+  const [paidOrder, setPaidOrder] = useState<OrderRecord | null>(null);
+  const [verifiedUnlock, setVerifiedUnlock] = useState<{
+    gatewayOrderId: string;
+    gatewayPaymentId: string;
+    amount: number;
+    method?: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -45,12 +65,43 @@ export function ShareLinkQrPage() {
     if (!id || !user) return;
     setLoading(true);
     setError('');
-    api
-      .getInvitation(id)
-      .then((res) => setInvitation(res.invitation))
+    let storedToken = navState.unlockToken || '';
+    if (!storedToken) {
+      try {
+        storedToken = sessionStorage.getItem(`omtecho_unlock_${id}`) || '';
+      } catch {
+        storedToken = '';
+      }
+    }
+    const unlockCheck = storedToken
+      ? api.checkPaymentUnlock(id, storedToken).catch(() => ({ unlocked: false as const }))
+      : Promise.resolve({ unlocked: false as const });
+
+    Promise.all([
+      api.getInvitation(id),
+      api.getOrders().catch(() => ({ orders: [] as OrderRecord[] })),
+      unlockCheck,
+    ])
+      .then(([invRes, orderRes, unlockRes]) => {
+        setInvitation(invRes.invitation);
+        const match = orderRes.orders.find(
+          (o) => o.invitationId === id && o.paymentStatus === 'paid'
+        );
+        setPaidOrder(match || null);
+        if (unlockRes.unlocked && unlockRes.gatewayOrderId && unlockRes.gatewayPaymentId) {
+          setVerifiedUnlock({
+            gatewayOrderId: unlockRes.gatewayOrderId,
+            gatewayPaymentId: unlockRes.gatewayPaymentId,
+            amount: unlockRes.amount || 0,
+            method: unlockRes.method,
+          });
+        } else {
+          setVerifiedUnlock(null);
+        }
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load invitation.'))
       .finally(() => setLoading(false));
-  }, [id, user]);
+  }, [id, user, navState.unlockToken]);
 
   if (authLoading || loading) {
     return (
@@ -75,7 +126,15 @@ export function ShareLinkQrPage() {
   const activeTemplate =
     templates.find((t) => t.slug === invitation.templateSlug) || templates[0];
   const isFree = isFreeTemplateSlug(invitation.templateSlug);
-  const isUnlocked = isFree || invitation.isPaid || user?.role === 'admin';
+  const isUnlocked = isFree || invitation.isPaid || Boolean(verifiedUnlock);
+  const activeReceipt = verifiedUnlock || (paidOrder
+    ? {
+        gatewayOrderId: paidOrder.gatewayOrderId,
+        gatewayPaymentId: paidOrder.gatewayPaymentId || '',
+        amount: paidOrder.amount,
+        method: paidOrder.paymentMethod,
+      }
+    : null);
 
   // Strictly lock Link & QR page before payment on templates 06-50
   if (!isUnlocked) {
@@ -163,6 +222,27 @@ export function ShareLinkQrPage() {
           <p className="mt-2 text-sm text-[#171717]/68">
             {activeTemplate.name} (#{activeTemplate.number}) · Share your live link or download your printable wedding QR card.
           </p>
+          {activeReceipt && (
+            <div className="mx-auto mt-3 inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border border-[#2A5842]/25 bg-white px-4 py-1.5 text-[11px] text-[#171717]/75">
+              <span className="font-semibold text-[#2A5842]">Payment Confirmed</span>
+              <span className="font-mono">{activeReceipt.gatewayOrderId}</span>
+              {activeReceipt.gatewayPaymentId && (
+                <span className="font-mono">{activeReceipt.gatewayPaymentId}</span>
+              )}
+              <span className="tabular-nums font-semibold">{formatINR(activeReceipt.amount)}</span>
+              {activeReceipt.method && (
+                <span className="uppercase">{activeReceipt.method}</span>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1 font-medium text-[#702C38] underline underline-offset-2 print:hidden"
+              >
+                <Printer className="h-3 w-3" />
+                Receipt
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="mt-10 grid gap-6 md:grid-cols-[1.25fr_0.95fr]">
@@ -216,7 +296,13 @@ export function ShareLinkQrPage() {
                 </a>
               </div>
 
-              {invitation.status !== 'published' && (
+              {!isFree && !invitation.isPaid && verifiedUnlock && (
+                <div className="border border-[#D8B878]/70 bg-[#FFF9EC] px-4 py-3 text-xs text-[#5F4121]">
+                  Your Razorpay payment is verified and your Link &amp; QR card is ready above. To activate the public guest URL right away, an admin will confirm <strong>Approve &amp; Unlock</strong> in <strong>Admin → Orders</strong> using Order ID <span className="font-mono">{verifiedUnlock.gatewayOrderId}</span>.
+                </div>
+              )}
+
+              {invitation.status !== 'published' && (invitation.isPaid || isFree) && (
                 <div className="border border-[#D8B878]/70 bg-[#FFF9EC] px-4 py-3 text-xs text-[#5F4121]">
                   Your invitation is currently <strong>{invitation.status}</strong>. Click <strong>Publish Live</strong> in the editor so guests can open this link.
                 </div>

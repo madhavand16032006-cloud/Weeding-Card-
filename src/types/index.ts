@@ -214,11 +214,17 @@ export interface OrderRecord {
   invitationId: string;
   invitationSlug: string;
   templateSlug: string;
+  templateName?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
   packageTier: PackageTierId;
   amount: number;
   currency: 'INR';
   paymentStatus: 'created' | 'paid' | 'failed' | 'refunded';
   paymentMode: 'razorpay' | 'test';
+  paymentMethod?: string;
+  failureReason?: string;
   gatewayOrderId: string;
   gatewayPaymentId?: string;
   createdAt: string;

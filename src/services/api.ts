@@ -82,7 +82,18 @@ export function isFirebaseSessionActive(): boolean {
   return Boolean(activeFirebaseUid);
 }
 
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '')
+  .trim()
+  .replace(/\/+$/, '');
+
+function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
+
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const url = resolveApiUrl(path);
   const headers: Record<string, string> = {
     'X-Requested-With': 'OmtechoClient',
     ...(options.headers as Record<string, string> | undefined),
@@ -90,20 +101,42 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  if (inMemoryToken) {
+  if (inMemoryToken && !headers.Authorization) {
     headers.Authorization = `Bearer ${inMemoryToken}`;
   }
 
-  const res = await fetch(path, {
+  let isCrossOrigin = false;
+  if (API_BASE_URL && typeof window !== 'undefined') {
+    try {
+      isCrossOrigin = new URL(url, window.location.origin).origin !== window.location.origin;
+    } catch {
+      isCrossOrigin = false;
+    }
+  }
+
+  const res = await fetch(url, {
     ...options,
     headers,
-    credentials: 'include',
+    credentials: options.credentials ?? (isCrossOrigin && headers.Authorization ? 'omit' : 'include'),
   });
+
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) {
+    const err = new Error(
+      `Payment API endpoint (${path}) returned HTML instead of JSON. Ensure Vercel /api/* routes are deployed and excluded from SPA rewrites.`
+    ) as Error & { status?: number };
+    err.status = res.status || 502;
+    throw err;
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data?.error || `Request failed (${res.status})`) as Error & { status?: number };
+    const err = new Error(data?.error || `Request failed (${res.status})`) as Error & {
+      status?: number;
+      mode?: string;
+    };
     err.status = res.status;
+    if (typeof data?.mode === 'string') err.mode = data.mode;
     throw err;
   }
   return data as T;
@@ -435,12 +468,17 @@ export const api = {
       enabled: boolean;
       mode: 'razorpay' | 'setup_required';
       keyId?: string;
+      webhookConfigured?: boolean;
+      methods?: string[];
     }>('/api/payments/config'),
 
   createRazorpayOrder: async (payload: {
     invitationId: string;
     templateSlug: string;
     packageTier: PackageTierId;
+    customerName?: string;
+    customerEmail?: string;
+    customerPhone?: string;
   }) => {
     const headers: Record<string, string> = {};
     if (activeFirebaseUid && auth.currentUser) {
@@ -453,6 +491,7 @@ export const api = {
       amount: number;
       currency: 'INR';
       packageTier: PackageTierId;
+      templateName?: string;
       receipt: string;
     }>('/api/payments/razorpay/order', {
       method: 'POST',
@@ -465,6 +504,7 @@ export const api = {
     razorpayOrderId: string;
     razorpayPaymentId: string;
     razorpaySignature: string;
+    invitationId?: string;
   }) => {
     const headers: Record<string, string> = {};
     if (activeFirebaseUid && auth.currentUser) {
@@ -475,10 +515,35 @@ export const api = {
       verified: boolean;
       gatewayOrderId: string;
       gatewayPaymentId: string;
+      invitationId?: string;
+      amount?: number;
+      currency?: 'INR';
+      method?: string;
+      paymentStatus?: 'captured' | 'authorized';
+      unlockToken?: string;
     }>('/api/payments/razorpay/verify', {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
+    });
+  },
+
+  checkPaymentUnlock: async (invitationId: string, unlockToken: string) => {
+    const headers: Record<string, string> = {};
+    if (activeFirebaseUid && auth.currentUser) {
+      const idToken = await auth.currentUser.getIdToken();
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    return apiRequest<{
+      unlocked: boolean;
+      gatewayOrderId?: string;
+      gatewayPaymentId?: string;
+      amount?: number;
+      method?: string;
+    }>('/api/payments/razorpay/status', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ invitationId, unlockToken }),
     });
   },
 
@@ -489,6 +554,13 @@ export const api = {
       gatewayOrderId?: string;
       gatewayPaymentId?: string;
       paymentMode?: 'razorpay' | 'test';
+      paymentStatus?: 'created' | 'failed';
+      templateName?: string;
+      customerName?: string;
+      customerEmail?: string;
+      customerPhone?: string;
+      paymentMethod?: string;
+      failureReason?: string;
     }
   ) => {
     if (activeFirebaseUid) {

@@ -42,6 +42,7 @@ export function AdminDashboardPage() {
   const [templates, setTemplates] = useState<TemplateConfig[]>([]);
   const [siteContent, setSiteContent] = useState<SiteContentConfig | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderRecord['paymentStatus']>('all');
 
   const loadAdmin = async () => {
     setLoading(true);
@@ -382,78 +383,150 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {tab === 'orders' && (
-              <div className="overflow-x-auto border border-[#171717]/12 bg-white">
-                <table className="w-full min-w-[820px] text-left text-sm">
-                  <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
-                    <tr>
-                      <th className="px-5 py-3">Gateway Order</th>
-                      <th className="px-5 py-3">Payment ID</th>
-                      <th className="px-5 py-3">Customer</th>
-                      <th className="px-5 py-3">Mode</th>
-                      <th className="px-5 py-3 text-right">Amount</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#171717]/10">
-                    {orders
-                      .filter(
-                        (o) =>
-                          !q ||
-                          o.userEmail.toLowerCase().includes(q) ||
-                          o.gatewayOrderId.toLowerCase().includes(q) ||
-                          (o.gatewayPaymentId || '').toLowerCase().includes(q) ||
-                          o.invitationSlug.toLowerCase().includes(q)
-                      )
-                      .map((o) => (
-                        <tr key={o.id}>
-                          <td className="px-5 py-3 font-mono text-xs">{o.gatewayOrderId}</td>
-                          <td className="px-5 py-3 font-mono text-xs text-[#171717]/65">
-                            {o.gatewayPaymentId || '—'}
-                          </td>
-                          <td className="px-5 py-3 text-xs">{o.userEmail || o.templateSlug}</td>
-                          <td className="px-5 py-3 text-xs capitalize">{o.paymentMode}</td>
-                          <td className="px-5 py-3 text-right tabular-nums text-xs font-medium">
-                            {formatINR(o.amount)}
-                          </td>
-                          <td className="px-5 py-3 text-xs">
-                            <select
-                              value={o.paymentStatus}
-                              onChange={async (e) => {
-                                await api.updateAdminOrder(o.id, e.target.value as OrderRecord['paymentStatus']);
-                                void loadAdmin();
-                              }}
-                              className="border border-[#171717]/15 px-2 py-1 text-xs"
-                            >
-                              <option value="created">created</option>
-                              <option value="paid">paid</option>
-                              <option value="failed">failed</option>
-                              <option value="refunded">refunded</option>
-                            </select>
-                          </td>
-                          <td className="px-5 py-3 text-right text-xs">
-                            {o.paymentStatus !== 'paid' ? (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await api.updateAdminOrder(o.id, 'paid');
-                                  void loadAdmin();
-                                }}
-                                className="bg-[#702C38] px-3 py-1.5 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
-                              >
-                                Approve &amp; Unlock
-                              </button>
-                            ) : (
-                              <span className="font-medium text-[#2A5842]">Unlocked</span>
-                            )}
-                          </td>
+            {tab === 'orders' && (() => {
+              const paidCount = orders.filter((o) => o.paymentStatus === 'paid').length;
+              const pendingCount = orders.filter((o) => o.paymentStatus === 'created').length;
+              const failedCount = orders.filter((o) => o.paymentStatus === 'failed').length;
+              const filteredOrders = orders.filter((o) => {
+                if (orderStatusFilter !== 'all' && o.paymentStatus !== orderStatusFilter) return false;
+                if (!q) return true;
+                return (
+                  o.userEmail.toLowerCase().includes(q) ||
+                  (o.customerName || '').toLowerCase().includes(q) ||
+                  (o.customerEmail || '').toLowerCase().includes(q) ||
+                  (o.customerPhone || '').toLowerCase().includes(q) ||
+                  (o.templateName || '').toLowerCase().includes(q) ||
+                  o.templateSlug.toLowerCase().includes(q) ||
+                  o.gatewayOrderId.toLowerCase().includes(q) ||
+                  (o.gatewayPaymentId || '').toLowerCase().includes(q) ||
+                  o.invitationSlug.toLowerCase().includes(q)
+                );
+              });
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border border-[#171717]/12 bg-white px-5 py-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <span>Total: <strong>{orders.length}</strong></span>
+                      <span className="text-[#2A5842]">Paid: <strong>{paidCount}</strong></span>
+                      <span className="text-[#8F6523]">Pending: <strong>{pendingCount}</strong></span>
+                      <span className="text-red-700">Failed: <strong>{failedCount}</strong></span>
+                    </div>
+                    <select
+                      aria-label="Filter orders by payment status"
+                      value={orderStatusFilter}
+                      onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderRecord['paymentStatus'])}
+                      className="border border-[#171717]/20 px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="created">Pending (created)</option>
+                      <option value="paid">Paid</option>
+                      <option value="failed">Failed</option>
+                      <option value="refunded">Refunded</option>
+                    </select>
+                  </div>
+
+                  <div className="overflow-x-auto border border-[#171717]/12 bg-white">
+                    <table className="w-full min-w-[960px] text-left text-sm">
+                      <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
+                        <tr>
+                          <th className="px-4 py-3">Customer</th>
+                          <th className="px-4 py-3">Template / Tier</th>
+                          <th className="px-4 py-3">Order ID</th>
+                          <th className="px-4 py-3">Payment ID</th>
+                          <th className="px-4 py-3">Mode / Method</th>
+                          <th className="px-4 py-3 text-right">Amount</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Action</th>
                         </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                      </thead>
+                      <tbody className="divide-y divide-[#171717]/10">
+                        {filteredOrders.length === 0 ? (
+                          <tr>
+                            <td colSpan={8} className="px-4 py-8 text-center text-xs text-[#171717]/55">
+                              No orders match this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredOrders.map((o) => (
+                            <tr key={o.id}>
+                              <td className="px-4 py-3 text-xs">
+                                <p className="font-medium text-[#171717]">
+                                  {o.customerName || '—'}
+                                </p>
+                                <p className="text-[11px] text-[#171717]/65">
+                                  {o.customerEmail || o.userEmail || '—'}
+                                </p>
+                                {o.customerPhone && (
+                                  <p className="text-[11px] text-[#171717]/55">{o.customerPhone}</p>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-xs">
+                                <p className="font-medium">{o.templateName || o.templateSlug}</p>
+                                <p className="text-[11px] capitalize text-[#171717]/55">
+                                  {o.packageTier} · /{o.invitationSlug}
+                                </p>
+                              </td>
+                              <td className="px-4 py-3 font-mono text-[11px]">{o.gatewayOrderId}</td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-[#171717]/65">
+                                <p>{o.gatewayPaymentId || '—'}</p>
+                                {o.failureReason && (
+                                  <p className="mt-0.5 max-w-[180px] font-sans text-[10px] text-red-700">
+                                    {o.failureReason}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-xs capitalize">
+                                <p>{o.paymentMode}</p>
+                                {o.paymentMethod && (
+                                  <p className="text-[10px] uppercase text-[#171717]/55">
+                                    {o.paymentMethod}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right tabular-nums text-xs font-medium">
+                                {formatINR(o.amount)}
+                              </td>
+                              <td className="px-4 py-3 text-xs">
+                                <select
+                                  value={o.paymentStatus}
+                                  onChange={async (e) => {
+                                    await api.updateAdminOrder(o.id, e.target.value as OrderRecord['paymentStatus']);
+                                    void loadAdmin();
+                                  }}
+                                  className="border border-[#171717]/15 px-2 py-1 text-xs"
+                                >
+                                  <option value="created">created</option>
+                                  <option value="paid">paid</option>
+                                  <option value="failed">failed</option>
+                                  <option value="refunded">refunded</option>
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 text-right text-xs">
+                                {o.paymentStatus !== 'paid' ? (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await api.updateAdminOrder(o.id, 'paid');
+                                      void loadAdmin();
+                                    }}
+                                    className="bg-[#702C38] px-3 py-1.5 text-xs font-medium text-[#F8F4EC] hover:bg-[#521E28]"
+                                  >
+                                    Approve &amp; Unlock
+                                  </button>
+                                ) : (
+                                  <span className="font-medium text-[#2A5842]">Unlocked</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
 
             {tab === 'invitations' && (
               <div className="overflow-x-auto border border-[#171717]/12 bg-white">

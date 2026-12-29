@@ -98,6 +98,15 @@ import {
   verifyPassword,
 } from './server/security.ts';
 import { verifyFirebaseIdToken } from './server/firebaseAuth.ts';
+import {
+  applyPaymentCors,
+  createRazorpayGatewayOrder,
+  getRazorpayConfig,
+  resolveServerCheckoutAmount,
+  signPaymentUnlockToken,
+  verifyPaymentUnlockToken,
+  verifyRazorpayPaymentWithGateway,
+} from './api/_lib/razorpay.ts';
 
 interface AuthedRequest extends Request {
   user?: StoredUser;
@@ -149,19 +158,6 @@ const paymentLimiter = createRateLimiter({
   message: 'Too many payment requests. Please wait a few minutes and try again.',
 });
 
-function resolveServerCheckoutAmount(
-  templateSlug: string,
-  packageTier: 'basic' | 'premium' | 'luxury' | 'custom'
-): { amount: number; effectiveTier: 'basic' | 'premium' | 'luxury' | 'custom'; templateName: string } | null {
-  const tpl = TEMPLATES_SEED.find((t) => t.slug === templateSlug);
-  if (!tpl) return null;
-  if (isFreeTemplateSlug(tpl.slug) || tpl.price <= 0) return null;
-  const plan = PACKAGE_PLANS.find((p) => p.id === packageTier);
-  if (plan && plan.price > tpl.price) {
-    return { amount: Math.round(plan.price), effectiveTier: plan.id, templateName: tpl.name };
-  }
-  return { amount: Math.round(tpl.price), effectiveTier: tpl.tier, templateName: tpl.name };
-}
 
 async function resolvePaymentCaller(req: Request): Promise<{ uid: string; email: string } | null> {
   const authHeader = req.headers.authorization;
@@ -285,23 +281,17 @@ async function generateUniqueSlug(preferred: string, excludeId?: string): Promis
   }
 }
 
-function getRazorpayConfig() {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || '';
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
-  return {
-    keyId,
-    keySecret,
-    webhookSecret,
-    enabled: Boolean(keyId && keySecret),
-  };
-}
-
 async function bootstrapServer() {
   await ensureDbReady();
 
   const app = express();
   app.set('trust proxy', 1);
+
+  // Strict CORS preflight & response headers for payment API routes
+  app.use('/api/payments', (req: Request, res: Response, next: NextFunction) => {
+    if (applyPaymentCors(req, res)) return;
+    next();
+  });
 
   // Razorpay webhook needs raw body for signature verification
   app.post(
@@ -320,27 +310,58 @@ async function bootstrapServer() {
           res.status(400).json({ error: 'Invalid webhook signature' });
           return;
         }
-        const event = JSON.parse(rawBody.toString('utf8'));
-        if (event.event === 'payment.captured') {
-          const paymentEntity = event.payload?.payment?.entity;
-          const gatewayOrderId = String(paymentEntity?.order_id || '');
-          const gatewayPaymentId = String(paymentEntity?.id || '');
-          if (gatewayOrderId) {
-            const order = await findOrderByGatewayOrderId(gatewayOrderId);
-            if (order && order.paymentStatus !== 'paid') {
+        const event = JSON.parse(rawBody.toString('utf8')) as {
+          event?: string;
+          payload?: {
+            payment?: { entity?: { id?: string; order_id?: string; method?: string; error_description?: string } };
+            order?: { entity?: { id?: string } };
+          };
+        };
+        const eventName = String(event.event || '');
+        const paymentEntity = event.payload?.payment?.entity;
+        const orderEntity = event.payload?.order?.entity;
+        const gatewayOrderId = String(paymentEntity?.order_id || orderEntity?.id || '');
+        const gatewayPaymentId = String(paymentEntity?.id || '');
+
+        if (gatewayOrderId) {
+          const order = await findOrderByGatewayOrderId(gatewayOrderId);
+          if (order) {
+            if (
+              (eventName === 'payment.captured' ||
+                eventName === 'payment.authorized' ||
+                eventName === 'order.paid') &&
+              order.paymentStatus !== 'paid'
+            ) {
+              const paidAt = new Date().toISOString();
               await updateOrder(order.id, {
                 paymentStatus: 'paid',
-                gatewayPaymentId,
-                paidAt: new Date().toISOString(),
+                gatewayPaymentId: gatewayPaymentId || order.gatewayPaymentId,
+                paidAt,
               });
               await updateInvitation(order.invitationId, {
                 isPaid: true,
                 packageTier: order.packageTier,
+                status: 'published',
+                publishedAt: paidAt,
+              });
+            } else if (eventName === 'payment.failed' && order.paymentStatus === 'created') {
+              await updateOrder(order.id, {
+                paymentStatus: 'failed',
+                gatewayPaymentId: gatewayPaymentId || order.gatewayPaymentId,
+              });
+            } else if (eventName === 'refund.processed' && order.paymentStatus !== 'refunded') {
+              await updateOrder(order.id, {
+                paymentStatus: 'refunded',
               });
             }
           }
         }
-        res.json({ received: true });
+        res.json({
+          received: true,
+          event: eventName || 'unknown',
+          orderId: gatewayOrderId || undefined,
+          paymentId: gatewayPaymentId || undefined,
+        });
       } catch {
         res.status(500).json({ error: 'Webhook processing error' });
       }
@@ -1004,6 +1025,8 @@ async function bootstrapServer() {
       enabled: razorpay.enabled,
       mode: razorpay.enabled ? 'razorpay' : 'setup_required',
       keyId: razorpay.enabled ? razorpay.keyId : undefined,
+      webhookConfigured: Boolean(razorpay.webhookSecret),
+      methods: ['upi', 'card', 'netbanking', 'wallet'],
     });
   });
 
@@ -1018,7 +1041,7 @@ async function bootstrapServer() {
       const razorpay = getRazorpayConfig();
       if (!razorpay.enabled) {
         res.status(503).json({
-          error: 'Razorpay keys are not configured on the server yet.',
+          error: 'Razorpay API keys are not configured on the server yet.',
           mode: 'setup_required',
         });
         return;
@@ -1031,6 +1054,12 @@ async function bootstrapServer() {
       const rawTier = req.body?.packageTier;
       const packageTier: 'basic' | 'premium' | 'luxury' | 'custom' =
         rawTier === 'premium' || rawTier === 'luxury' || rawTier === 'custom' ? rawTier : 'basic';
+      const customerName =
+        typeof req.body?.customerName === 'string' ? req.body.customerName.trim().slice(0, 120) : '';
+      const customerEmail =
+        typeof req.body?.customerEmail === 'string' ? req.body.customerEmail.trim().slice(0, 180) : caller.email;
+      const customerPhone =
+        typeof req.body?.customerPhone === 'string' ? req.body.customerPhone.trim().slice(0, 30) : '';
 
       if (!invitationId || !templateSlug) {
         res.status(400).json({ error: 'Missing invitation or template details.' });
@@ -1043,46 +1072,33 @@ async function bootstrapServer() {
         return;
       }
 
-      const receipt = `omt_${invitationId.replace(/[^a-zA-Z0-9]/g, '').slice(-10)}_${Date.now().toString(36)}`.slice(0, 40);
-      const auth = Buffer.from(`${razorpay.keyId}:${razorpay.keySecret}`).toString('base64');
-      const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${auth}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: pricing.amount * 100,
-          currency: 'INR',
-          receipt,
-          notes: {
-            invitationId,
-            userId: caller.uid,
-            templateSlug,
-            packageTier: pricing.effectiveTier,
-          },
-        }),
+      const rpOrder = await createRazorpayGatewayOrder({
+        keyId: razorpay.keyId,
+        keySecret: razorpay.keySecret,
+        amountInRupees: pricing.amount,
+        invitationId,
+        userId: caller.uid,
+        templateSlug,
+        templateName: pricing.templateName,
+        packageTier: pricing.effectiveTier,
+        customerName,
+        customerEmail,
+        customerPhone,
       });
-      if (!rpRes.ok) {
-        res.status(502).json({ error: 'Unable to reach Razorpay payment gateway. Check your Razorpay keys.' });
-        return;
-      }
-      const rpOrder = (await rpRes.json()) as { id?: string };
-      if (!rpOrder.id) {
-        res.status(502).json({ error: 'Razorpay returned an invalid order response.' });
-        return;
-      }
 
       res.status(201).json({
         razorpayOrderId: rpOrder.id,
         razorpayKeyId: razorpay.keyId,
-        amount: pricing.amount,
-        currency: 'INR',
+        amount: rpOrder.amount,
+        currency: rpOrder.currency,
         packageTier: pricing.effectiveTier,
-        receipt,
+        templateName: pricing.templateName,
+        receipt: rpOrder.receipt,
       });
-    } catch {
-      res.status(500).json({ error: 'Failed to initialize Razorpay checkout.' });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to initialize Razorpay checkout.',
+      });
     }
   });
 
@@ -1104,26 +1120,89 @@ async function bootstrapServer() {
         typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId.trim() : '';
       const razorpaySignature =
         typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature.trim() : '';
+      const invitationId =
+        typeof req.body?.invitationId === 'string' ? req.body.invitationId.trim().slice(0, 80) : '';
       if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
         res.status(400).json({ error: 'Incomplete Razorpay payment verification details.' });
         return;
       }
-      const valid = verifyHmacSignature(
-        `${razorpayOrderId}|${razorpayPaymentId}`,
+      const result = await verifyRazorpayPaymentWithGateway({
+        keyId: razorpay.keyId,
+        keySecret: razorpay.keySecret,
+        razorpayOrderId,
+        razorpayPaymentId,
         razorpaySignature,
-        razorpay.keySecret
-      );
-      if (!valid) {
-        res.status(400).json({ error: 'Payment signature verification failed.' });
+        expectedUserId: caller.uid,
+        expectedInvitationId: invitationId || undefined,
+      });
+      if (!result.verified) {
+        res.status(result.statusCode || 400).json({ error: result.error || 'Payment verification failed.' });
         return;
       }
+      const resolvedInvitationId = result.invitationId || invitationId;
+      const unlockToken = resolvedInvitationId
+        ? signPaymentUnlockToken(
+            {
+              uid: caller.uid,
+              invitationId: resolvedInvitationId,
+              gatewayOrderId: result.gatewayOrderId,
+              gatewayPaymentId: result.gatewayPaymentId,
+              amount: result.amount,
+              method: result.method,
+            },
+            razorpay.keySecret
+          )
+        : undefined;
       res.json({
         verified: true,
-        gatewayOrderId: razorpayOrderId,
-        gatewayPaymentId: razorpayPaymentId,
+        gatewayOrderId: result.gatewayOrderId,
+        gatewayPaymentId: result.gatewayPaymentId,
+        invitationId: resolvedInvitationId || undefined,
+        amount: result.amount,
+        currency: result.currency,
+        method: result.method,
+        paymentStatus: result.paymentStatus,
+        unlockToken,
       });
     } catch {
       res.status(500).json({ error: 'Payment verification failed.' });
+    }
+  });
+
+  app.post('/api/payments/razorpay/status', paymentLimiter, async (req, res) => {
+    try {
+      const caller = await resolvePaymentCaller(req);
+      if (!caller) {
+        res.status(401).json({ error: 'Please sign in to check payment status.' });
+        return;
+      }
+      const razorpay = getRazorpayConfig();
+      if (!razorpay.enabled) {
+        res.json({ unlocked: false });
+        return;
+      }
+      const invitationId =
+        typeof req.body?.invitationId === 'string' ? req.body.invitationId.trim().slice(0, 80) : '';
+      const unlockToken =
+        typeof req.body?.unlockToken === 'string' ? req.body.unlockToken.trim() : '';
+      if (!invitationId || !unlockToken) {
+        res.json({ unlocked: false });
+        return;
+      }
+      const claims = verifyPaymentUnlockToken(unlockToken, razorpay.keySecret);
+      if (!claims || claims.uid !== caller.uid || claims.invitationId !== invitationId) {
+        res.json({ unlocked: false });
+        return;
+      }
+      res.json({
+        unlocked: true,
+        gatewayOrderId: claims.gatewayOrderId,
+        gatewayPaymentId: claims.gatewayPaymentId,
+        amount: claims.amount,
+        method: claims.method,
+      });
+    } catch {
+      res.status(500).json({ error: 'Unable to verify payment unlock status.' });
     }
   });
 
@@ -1157,32 +1236,26 @@ async function bootstrapServer() {
 
       const amount = pricing.amount;
       const razorpay = getRazorpayConfig();
-      let gatewayOrderId = `order_test_${crypto.randomBytes(6).toString('hex')}`;
-      let paymentMode: 'razorpay' | 'test' = 'test';
-
-      if (razorpay.enabled) {
-        const auth = Buffer.from(`${razorpay.keyId}:${razorpay.keySecret}`).toString('base64');
-        const rpRes = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${auth}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: amount * 100,
-            currency: 'INR',
-            receipt: `omtecho_${inv.id.slice(-10)}_${Date.now()}`,
-            notes: { invitationId: inv.id, userId: req.user!.id, packageTier: plan.id },
-          }),
+      if (!razorpay.enabled) {
+        res.status(503).json({
+          error: 'Razorpay API keys are not configured on the server yet.',
+          mode: 'setup_required',
         });
-        if (!rpRes.ok) {
-          res.status(502).json({ error: 'Unable to reach Razorpay gateway' });
-          return;
-        }
-        const rpOrder = (await rpRes.json()) as { id: string };
-        gatewayOrderId = rpOrder.id;
-        paymentMode = 'razorpay';
+        return;
       }
+
+      const rpOrder = await createRazorpayGatewayOrder({
+        keyId: razorpay.keyId,
+        keySecret: razorpay.keySecret,
+        amountInRupees: amount,
+        invitationId: inv.id,
+        userId: req.user!.id,
+        templateSlug: inv.templateSlug,
+        templateName: pricing.templateName,
+        packageTier: plan.id,
+        customerName: req.user!.fullName,
+        customerEmail: req.user!.email,
+      });
 
       const order: OrderRecord = {
         id: `ord-${crypto.randomUUID()}`,
@@ -1191,19 +1264,22 @@ async function bootstrapServer() {
         invitationId: inv.id,
         invitationSlug: inv.slug,
         templateSlug: inv.templateSlug,
+        templateName: pricing.templateName,
+        customerName: req.user!.fullName,
+        customerEmail: req.user!.email,
         packageTier: plan.id,
         amount,
         currency: 'INR',
         paymentStatus: 'created',
-        paymentMode,
-        gatewayOrderId,
+        paymentMode: 'razorpay',
+        gatewayOrderId: rpOrder.id,
         createdAt: new Date().toISOString(),
       };
       await createOrder(order);
 
       res.status(201).json({
         order,
-        razorpayKeyId: paymentMode === 'razorpay' ? razorpay.keyId : undefined,
+        razorpayKeyId: razorpay.keyId,
       });
     } catch {
       res.status(500).json({ error: 'Failed to initialize checkout' });
@@ -1223,24 +1299,32 @@ async function bootstrapServer() {
       }
 
       if (order.paymentMode === 'razorpay') {
-        const { keySecret } = getRazorpayConfig();
-        const body = `${order.gatewayOrderId}|${gatewayPaymentId}`;
-        if (!verifyHmacSignature(body, signature, keySecret)) {
+        const { keyId, keySecret, enabled } = getRazorpayConfig();
+        if (!enabled) {
+          res.status(503).json({ error: 'Razorpay keys are not configured on the server.' });
+          return;
+        }
+        const verification = await verifyRazorpayPaymentWithGateway({
+          keyId,
+          keySecret,
+          razorpayOrderId: order.gatewayOrderId,
+          razorpayPaymentId: gatewayPaymentId,
+          razorpaySignature: signature,
+          expectedUserId: req.user!.id,
+        });
+        if (!verification.verified) {
           await updateOrder(order.id, { paymentStatus: 'failed' });
-          res.status(400).json({ error: 'Payment signature verification failed' });
+          res.status(verification.statusCode || 400).json({
+            error: verification.error || 'Payment signature verification failed',
+          });
           return;
         }
       } else {
-        // Explicit server-side test mode confirmation
-        const testOutcome = req.body?.testOutcome;
-        if (testOutcome === 'fail') {
-          await updateOrder(order.id, { paymentStatus: 'failed' });
-          res.status(400).json({ error: 'Test payment declined by simulator' });
-          return;
-        }
+        res.status(400).json({ error: 'Simulated payments are disabled. Please use Razorpay checkout.' });
+        return;
       }
 
-      const finalPaymentId = gatewayPaymentId || `pay_test_${crypto.randomBytes(6).toString('hex')}`;
+      const finalPaymentId = gatewayPaymentId;
       const paidAt = new Date().toISOString();
       const updatedOrder = await updateOrder(order.id, {
         paymentStatus: 'paid',

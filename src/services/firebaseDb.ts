@@ -1291,15 +1291,21 @@ export async function listMyFirebaseOrders(uid: string): Promise<OrderRecord[]> 
         return {
           id: d.id,
           userId: String(data.userId || ''),
-          userEmail: auth.currentUser?.email || '',
+          userEmail: String(data.customerEmail || auth.currentUser?.email || ''),
           invitationId: String(data.invitationId || ''),
           invitationSlug: String(data.invitationSlug || ''),
           templateSlug: String(data.templateSlug || ''),
+          templateName: data.templateName ? String(data.templateName) : undefined,
+          customerName: data.customerName ? String(data.customerName) : undefined,
+          customerEmail: data.customerEmail ? String(data.customerEmail) : undefined,
+          customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
           packageTier: (data.packageTier as PackageTierId) || 'basic',
           amount: Number(data.amount || 0),
           currency: 'INR' as const,
           paymentStatus: (data.paymentStatus as OrderRecord['paymentStatus']) || 'created',
           paymentMode: (data.paymentMode as OrderRecord['paymentMode']) || 'test',
+          paymentMethod: data.paymentMethod ? String(data.paymentMethod) : undefined,
+          failureReason: data.failureReason ? String(data.failureReason) : undefined,
           gatewayOrderId: String(data.gatewayOrderId || ''),
           gatewayPaymentId: data.gatewayPaymentId ? String(data.gatewayPaymentId) : undefined,
           createdAt: toIsoString(data.createdAt),
@@ -1320,6 +1326,13 @@ export async function createFirebaseOrder(
     gatewayOrderId?: string;
     gatewayPaymentId?: string;
     paymentMode?: 'razorpay' | 'test';
+    paymentStatus?: 'created' | 'failed';
+    templateName?: string;
+    customerName?: string;
+    customerEmail?: string;
+    customerPhone?: string;
+    paymentMethod?: string;
+    failureReason?: string;
   }
 ): Promise<OrderRecord> {
   const inv = await getFirebaseInvitation(invitationId);
@@ -1339,6 +1352,23 @@ export async function createFirebaseOrder(
     ? clampString(options.gatewayPaymentId, 120)
     : undefined;
   const paymentMode: 'razorpay' | 'test' = options?.paymentMode === 'razorpay' ? 'razorpay' : 'test';
+  // Never allow client-side creation with 'paid' or 'refunded' status
+  const paymentStatus: 'created' | 'failed' =
+    options?.paymentStatus === 'failed' ? 'failed' : 'created';
+  const templateName = options?.templateName
+    ? clampString(options.templateName, 120)
+    : tpl?.name
+      ? clampString(tpl.name, 120)
+      : undefined;
+  const customerName = options?.customerName ? clampString(options.customerName, 120) : undefined;
+  const customerEmail = options?.customerEmail
+    ? clampString(options.customerEmail, 180)
+    : auth.currentUser?.email
+      ? clampString(auth.currentUser.email, 180)
+      : undefined;
+  const customerPhone = options?.customerPhone ? clampString(options.customerPhone, 30) : undefined;
+  const paymentMethod = options?.paymentMethod ? clampString(options.paymentMethod, 40) : undefined;
+  const failureReason = options?.failureReason ? clampString(options.failureReason, 300) : undefined;
 
   try {
     const orderDoc = stripUndefined({
@@ -1347,11 +1377,17 @@ export async function createFirebaseOrder(
       invitationId: inv.id,
       invitationSlug: inv.slug,
       templateSlug: inv.templateSlug,
+      templateName,
+      customerName,
+      customerEmail,
+      customerPhone,
       packageTier: effectiveTier,
       amount,
       currency: 'INR',
-      paymentStatus: 'created',
+      paymentStatus,
       paymentMode,
+      paymentMethod,
+      failureReason,
       gatewayOrderId,
       gatewayPaymentId,
       createdAt: serverTimestamp(),
@@ -1361,15 +1397,21 @@ export async function createFirebaseOrder(
     return {
       id,
       userId: uid,
-      userEmail: auth.currentUser?.email || '',
+      userEmail: customerEmail || auth.currentUser?.email || '',
       invitationId: inv.id,
       invitationSlug: inv.slug,
       templateSlug: inv.templateSlug,
+      templateName,
+      customerName,
+      customerEmail,
+      customerPhone,
       packageTier: effectiveTier,
       amount,
       currency: 'INR',
-      paymentStatus: 'created',
+      paymentStatus,
       paymentMode,
+      paymentMethod,
+      failureReason,
       gatewayOrderId,
       gatewayPaymentId,
       createdAt: new Date().toISOString(),
@@ -1435,18 +1477,25 @@ export async function getFirebaseAdminOverview(): Promise<{
     const orders: OrderRecord[] = ordersSnap.docs
       .map((d) => {
         const data = d.data();
+        const ownerEmail = users.find((u) => u.id === data.userId)?.email || '';
         return {
           id: d.id,
           userId: String(data.userId || ''),
-          userEmail: users.find((u) => u.id === data.userId)?.email || '',
+          userEmail: String(data.customerEmail || ownerEmail || ''),
           invitationId: String(data.invitationId || ''),
           invitationSlug: String(data.invitationSlug || ''),
           templateSlug: String(data.templateSlug || ''),
+          templateName: data.templateName ? String(data.templateName) : undefined,
+          customerName: data.customerName ? String(data.customerName) : undefined,
+          customerEmail: data.customerEmail ? String(data.customerEmail) : ownerEmail || undefined,
+          customerPhone: data.customerPhone ? String(data.customerPhone) : undefined,
           packageTier: (data.packageTier as PackageTierId) || 'basic',
           amount: Number(data.amount || 0),
           currency: 'INR' as const,
           paymentStatus: (data.paymentStatus as OrderRecord['paymentStatus']) || 'created',
           paymentMode: (data.paymentMode as OrderRecord['paymentMode']) || 'test',
+          paymentMethod: data.paymentMethod ? String(data.paymentMethod) : undefined,
+          failureReason: data.failureReason ? String(data.failureReason) : undefined,
           gatewayOrderId: String(data.gatewayOrderId || ''),
           gatewayPaymentId: data.gatewayPaymentId ? String(data.gatewayPaymentId) : undefined,
           createdAt: toIsoString(data.createdAt),

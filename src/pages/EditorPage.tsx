@@ -254,7 +254,7 @@ export function EditorPage() {
   const handlePublishClick = async () => {
     if (!invitation) return;
     await persistNow(invitation);
-    if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug) && user?.role !== 'admin') {
+    if (!invitation.isPaid && !isFreeTemplateSlug(invitation.templateSlug)) {
       navigate(`/checkout/${invitation.id}`);
       return;
     }
@@ -292,7 +292,7 @@ export function EditorPage() {
   const activeTemplate =
     templates.find((t) => t.slug === invitation.templateSlug) || templates[0];
   const isFreeTemplate = isFreeTemplateSlug(invitation.templateSlug);
-  const canShareLive = isFreeTemplate || invitation.isPaid || user?.role === 'admin';
+  const canShareLive = isFreeTemplate || invitation.isPaid;
   const isLiveShareable = canShareLive && invitation.status === 'published';
   const liveUrl = getPublicInvitationUrl(invitation.slug);
   const whatsappUrl = buildWhatsappShareUrl(
@@ -347,7 +347,7 @@ export function EditorPage() {
           >
             {invitation.status === 'published' && canShareLive
               ? 'Get Link & QR'
-              : invitation.isPaid || user?.role === 'admin'
+              : invitation.isPaid
               ? 'Publish & Get Link'
               : isFreeTemplate
               ? 'Publish Free'
