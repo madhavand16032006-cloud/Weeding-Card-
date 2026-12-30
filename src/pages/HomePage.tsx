@@ -77,9 +77,10 @@ export function HomePage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const templeArchitecture = templates.filter((t) => Number(t.number) >= 41 && t.isFeatured).slice(0, 4);
+  const activeTemplates = templates.filter((t) => t.isActive !== false);
+  const templeArchitecture = activeTemplates.filter((t) => Number(t.number) >= 41 && t.isFeatured).slice(0, 4);
   const featured =
-    templeArchitecture.length === 4 ? templeArchitecture : templates.filter((t) => t.isFeatured).slice(0, 4);
+    templeArchitecture.length === 4 ? templeArchitecture : activeTemplates.filter((t) => t.isFeatured).slice(0, 4);
 
   return (
     <div className="min-h-screen bg-[#F8F4EC] text-[#171717]">

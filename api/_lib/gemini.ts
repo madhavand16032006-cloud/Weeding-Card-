@@ -39,7 +39,7 @@ function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
   if (!apiKey) {
     const err = new Error(
-      'GEMINI_API_KEY is not configured on the server yet. Add it in Settings > Secrets (or Vercel Environment Variables) to enable AI features.'
+      'This AI tool is temporarily unavailable right now. Please try again later or email omtecho.tech@gmail.com.'
     ) as Error & { statusCode?: number };
     err.statusCode = 503;
     throw err;
@@ -273,9 +273,35 @@ const OMTECHO_SUPPORT_SYSTEM = [
   '- If a payment failed or a Direct UPI order is awaiting verification, politely guide them to check My Invitations / Orders or email omtecho.tech@gmail.com with their Order ID and UTR.',
 ].join('\n');
 
-export async function askOmtechoAssistant(rawMessages: unknown): Promise<string> {
-  const ai = getGeminiClient();
+function getSupportFaqReply(rawQuestion: string): string {
+  const q = rawQuestion.toLowerCase();
 
+  if (/\b(free|cost|01|05|zero|ilavasam)\b|இலவச|ஃப்ரீ/.test(q)) {
+    return 'Templates 01 to 05 are completely free to customise, publish, and share with your own Link and QR code. Templates 06 to 50 are paid suites starting from the prices shown on each card (or in the Templates marketplace).';
+  }
+  if (/\b(pay|payment|upi|gpay|phonepe|paytm|razorpay|utr|qr|buy|purchase)\b|கட்டணம்|பணம்/.test(q)) {
+    return 'For paid templates, follow 3 steps: 1. Customize, 2. Preview & Pay, and 3. Link & QR. You can pay via Direct UPI (madhavand162006@oksbi) by scanning the QR code and submitting your 12-digit UTR for studio verification, or use Razorpay when active for automatic verification and instant Link & QR unlock.';
+  }
+  if (/\b(refund|cancel|return|money back|beta|ready|live|wedding|policy|terms|privacy)\b/.test(q)) {
+    return 'Omtecho Wedding Cards is currently in beta under active development (not yet fully production-ready), so please review your live preview and details carefully before paying. We follow a strict No Refund Policy—all completed digital payments are final. You can read full details on /terms, /privacy, and /refund-policy.';
+  }
+  if (/\b(tamil|hindi|telugu|kannada|malayalam|language|script|font)\b|தமிழ்/.test(q)) {
+    return 'Yes! Invitations support 6 languages: English, Tamil (தமிழ்), Hindi (हिन्दी), Telugu (తెలుగు), Kannada (ಕನ್ನಡ), and Malayalam (മലയാളം). You can switch language inside the Editor while personalising your card.';
+  }
+  if (/\b(price|pricing|package|plan|how much|rate)\b/.test(q)) {
+    return 'Templates 01 to 05 are Free. Templates 06 to 50 display their individual price directly on each card, with optional packages: Essential (₹499), Signature (₹999), and Heirloom (₹1,999).';
+  }
+  if (/\b(custom|bespoke|design|contact|email|support|help|whatsapp)\b/.test(q)) {
+    return 'For custom wedding card designs, order checks, or any support question, submit the Request Custom Card form on the home page or email us at omtecho.tech@gmail.com with your Order ID or template name.';
+  }
+  if (/\b(rsvp|guest|map|link|share|edit|photo|music)\b/.test(q)) {
+    return 'Every invitation includes live preview, custom couple URL, event schedule with Google Maps links, photo gallery, guest RSVP tracking with CSV export, and a printable QR code card for easy WhatsApp sharing.';
+  }
+
+  return 'I can help with templates, pricing, Tamil wording, Direct UPI (madhavand162006@oksbi) / Razorpay payments, Link & QR unlock, and our beta / no-refund policies. Try asking about free templates, payment steps, or email omtecho.tech@gmail.com for personal support.';
+}
+
+export async function askOmtechoAssistant(rawMessages: unknown): Promise<string> {
   const messages: AssistantChatMessage[] = Array.isArray(rawMessages)
     ? rawMessages
         .map((m) => {
@@ -295,6 +321,12 @@ export async function askOmtechoAssistant(rawMessages: unknown): Promise<string>
     err.statusCode = 400;
     throw err;
   }
+
+  if (!isGeminiConfigured()) {
+    return getSupportFaqReply(messages[messages.length - 1].text);
+  }
+
+  const ai = getGeminiClient();
 
   const input = messages.map((m) =>
     m.role === 'user'

@@ -177,7 +177,10 @@ export function CheckoutPreviewPage() {
   }, [invitation, templates]);
 
   const options = useMemo<CheckoutOption[]>(() => {
-    const templatePrice = Math.max(0, Math.round(activeTemplate?.price || 499));
+    const templatePrice =
+      typeof activeTemplate?.price === 'number' && Number.isFinite(activeTemplate.price)
+        ? Math.max(0, Math.round(activeTemplate.price))
+        : 499;
     const list: CheckoutOption[] = [
       {
         id: activeTemplate?.tier || 'basic',
@@ -265,7 +268,9 @@ export function CheckoutPreviewPage() {
     );
   }
 
-  const isFree = isFreeTemplateSlug(invitation.templateSlug);
+  const isFree =
+    isFreeTemplateSlug(invitation.templateSlug) ||
+    (typeof activeTemplate?.price === 'number' && activeTemplate.price <= 0);
   const isUnlocked = isFree || invitation.isPaid;
   const selectedOption = options.find((o) => o.id === selectedTier) || options[0];
 

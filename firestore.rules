@@ -267,10 +267,17 @@ service cloud.firestore {
 
     function isValidTemplateOverride(data) {
       return data.keys().hasAll(['id', 'slug', 'name', 'price', 'isActive', 'isFeatured', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'slug', 'name', 'price', 'isActive', 'isFeatured', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'slug', 'name', 'tamilName', 'category', 'tier',
+          'description', 'price', 'isActive', 'isFeatured', 'updatedAt'
+        ])
         && isValidId(data.id)
         && isValidSlug(data.slug)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'tamilName', 120)
+        && isOptionalString(data, 'category', 60)
+        && (!('tier' in data) || isValidTier(data.tier))
+        && isOptionalString(data, 'description', 500)
         && data.price is int && data.price >= 0 && data.price <= 500000
         && data.isActive is bool
         && data.isFeatured is bool

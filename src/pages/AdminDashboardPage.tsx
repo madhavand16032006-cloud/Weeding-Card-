@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, ExternalLink } from 'lucide-react';
+import { Download, ExternalLink, Pencil, RotateCcw, Star, X } from 'lucide-react';
 import { Navbar } from '../components/Navbar.tsx';
+import { isFreeTemplateSlug } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import type {
@@ -12,13 +13,32 @@ import type {
   FeedbackStatus,
   InvitationRecord,
   OrderRecord,
+  PackageTierId,
   RatingRecord,
   RsvpRecord,
   SiteContentConfig,
+  TemplateCategory,
   TemplateConfig,
   UserProfile,
 } from '../types/index.ts';
 import { downloadCsvFile, formatINR, formatShortDate } from '../utils/format.ts';
+
+const TEMPLATE_CATEGORIES: TemplateCategory[] = [
+  'Temple Architecture',
+  'Grand Interactive',
+  'Karaikudi Heritage',
+  'Traditional Tamil',
+  'Royal Heritage',
+  'Floral & Romantic',
+  'Modern Minimal',
+  'Devotional',
+  'Multi-Faith',
+  'Storytelling',
+  'Luxury Evening',
+  'Editorial Print',
+  'Destination',
+  'Coastal Heritage',
+];
 
 type AdminTab = 'overview' | 'enquiries' | 'ratings' | 'feedback' | 'templates' | 'customers' | 'orders' | 'invitations' | 'rsvps' | 'content';
 
@@ -43,6 +63,10 @@ export function AdminDashboardPage() {
   const [siteContent, setSiteContent] = useState<SiteContentConfig | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderRecord['paymentStatus']>('all');
+  const [templateFilter, setTemplateFilter] = useState<'all' | 'active' | 'hidden' | 'featured' | 'free'>('all');
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [editingTemplate, setEditingTemplate] = useState<TemplateConfig | null>(null);
+  const [savingTemplate, setSavingTemplate] = useState(false);
 
   const loadAdmin = async () => {
     setLoading(true);
@@ -58,6 +82,7 @@ export function AdminDashboardPage() {
       setRatings(res.ratings || []);
       setFeedback(res.feedback || []);
       setTemplates(res.templates);
+      setPriceDrafts({});
       setSiteContent(res.siteContent);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Administrator access denied.');
@@ -296,67 +321,229 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {tab === 'templates' && (
-              <div className="overflow-x-auto border border-[#171717]/12 bg-white">
-                <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
-                    <tr>
-                      <th className="px-5 py-3">Suite</th>
-                      <th className="px-5 py-3">Category</th>
-                      <th className="px-5 py-3 text-right">Price</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#171717]/10">
-                    {templates
-                      .filter((t) => !q || t.name.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
-                      .map((tpl) => (
-                        <tr key={tpl.id}>
-                          <td className="px-5 py-3 font-medium">
-                            {tpl.number}. {tpl.name}
-                          </td>
-                          <td className="px-5 py-3 text-xs text-[#171717]/70">{tpl.category}</td>
-                          <td className="px-5 py-3 text-right tabular-nums text-xs">
-                            <input
-                              type="number"
-                              defaultValue={tpl.price}
-                              onBlur={(e) => {
-                                const price = Number(e.target.value);
-                                if (!Number.isNaN(price) && price >= 0 && price !== tpl.price) {
-                                  void runAdminAction(
-                                    () => api.saveAdminTemplate({ ...tpl, price }).then(() => undefined),
-                                    `Updated price for ${tpl.name} to ${formatINR(price)}.`
-                                  );
-                                }
-                              }}
-                              className="w-24 border border-[#171717]/15 px-2 py-1 text-right"
-                            />
-                          </td>
-                          <td className="px-5 py-3 text-xs">{tpl.isActive ? 'Active' : 'Inactive'}</td>
-                          <td className="px-5 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void runAdminAction(
-                                  () =>
-                                    api
-                                      .saveAdminTemplate({ ...tpl, isActive: !tpl.isActive })
-                                      .then(() => undefined),
-                                  `${tpl.name} ${tpl.isActive ? 'deactivated' : 'activated'}.`
-                                )
-                              }
-                              className="border border-[#171717]/20 px-3 py-1 text-xs"
-                            >
-                              {tpl.isActive ? 'Deactivate' : 'Activate'}
-                            </button>
-                          </td>
+            {tab === 'templates' && (() => {
+              const filteredTemplates = templates.filter((t) => {
+                if (templateFilter === 'active' && !t.isActive) return false;
+                if (templateFilter === 'hidden' && t.isActive) return false;
+                if (templateFilter === 'featured' && !t.isFeatured) return false;
+                if (templateFilter === 'free' && t.price > 0) return false;
+                if (!q) return true;
+                return (
+                  t.name.toLowerCase().includes(q) ||
+                  t.tamilName.toLowerCase().includes(q) ||
+                  t.category.toLowerCase().includes(q) ||
+                  t.number.includes(q) ||
+                  t.slug.toLowerCase().includes(q)
+                );
+              });
+              const activeCount = templates.filter((t) => t.isActive).length;
+              const featuredCount = templates.filter((t) => t.isFeatured).length;
+              const freeCount = templates.filter((t) => t.price <= 0).length;
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border border-[#171717]/12 bg-white px-4 py-3 text-xs sm:px-5">
+                    <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                      <span>Total: <strong>{templates.length}</strong></span>
+                      <span className="text-[#2A5842]">Active: <strong>{activeCount}</strong></span>
+                      <span className="text-[#8F6523]">Featured: <strong>{featuredCount}</strong></span>
+                      <span className="text-[#702C38]">Free (₹0): <strong>{freeCount}</strong></span>
+                    </div>
+                    <select
+                      aria-label="Filter templates"
+                      value={templateFilter}
+                      onChange={(e) =>
+                        setTemplateFilter(
+                          e.target.value as 'all' | 'active' | 'hidden' | 'featured' | 'free'
+                        )
+                      }
+                      className="border border-[#171717]/20 px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="all">All templates</option>
+                      <option value="active">Active only</option>
+                      <option value="hidden">Hidden only</option>
+                      <option value="featured">Featured on home</option>
+                      <option value="free">Free (₹0)</option>
+                    </select>
+                  </div>
+
+                  <div className="overflow-x-auto border border-[#171717]/12 bg-white">
+                    <table className="w-full min-w-[820px] text-left text-sm">
+                      <thead className="border-b border-[#171717]/12 bg-[#F8F4EC]/70 text-xs text-[#171717]/70">
+                        <tr>
+                          <th className="px-4 py-3">Template</th>
+                          <th className="px-4 py-3">Category / Tier</th>
+                          <th className="px-4 py-3 text-right">Price (₹)</th>
+                          <th className="px-4 py-3">Home Featured</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
                         </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                      </thead>
+                      <tbody className="divide-y divide-[#171717]/10">
+                        {filteredTemplates.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-4 py-8 text-center text-xs text-[#171717]/55">
+                              No templates match this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredTemplates.map((tpl) => {
+                            const draftRaw = priceDrafts[tpl.id];
+                            const draftValue = draftRaw !== undefined ? draftRaw : String(tpl.price);
+                            const parsedPrice = Number(draftValue);
+                            const isValidPrice =
+                              draftValue.trim() !== '' &&
+                              Number.isFinite(parsedPrice) &&
+                              parsedPrice >= 0 &&
+                              parsedPrice <= 500000;
+                            const isDirty = isValidPrice && Math.round(parsedPrice) !== tpl.price;
+
+                            return (
+                              <tr key={tpl.id} className={!tpl.isActive ? 'bg-[#F8F4EC]/40 opacity-75' : ''}>
+                                <td className="px-4 py-3">
+                                  <p className="font-medium text-[#171717]">
+                                    {tpl.number}. {tpl.name}
+                                  </p>
+                                  <p className="text-[11px] text-[#171717]/55">{tpl.tamilName}</p>
+                                </td>
+                                <td className="px-4 py-3 text-xs">
+                                  <p className="text-[#171717]/80">{tpl.category}</p>
+                                  <p className="text-[10px] uppercase tracking-[0.1em] text-[#702C38]">
+                                    {tpl.tier}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3 text-right tabular-nums text-xs">
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={500000}
+                                      step={1}
+                                      aria-label={`Price for ${tpl.name}`}
+                                      value={draftValue}
+                                      onChange={(e) =>
+                                        setPriceDrafts((prev) => ({
+                                          ...prev,
+                                          [tpl.id]: e.target.value,
+                                        }))
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && isDirty) {
+                                          e.preventDefault();
+                                          const nextPrice = Math.round(parsedPrice);
+                                          void runAdminAction(
+                                            () =>
+                                              api
+                                                .saveAdminTemplate({ ...tpl, price: nextPrice })
+                                                .then(() => undefined),
+                                            `Price for ${tpl.name} updated to ${
+                                              nextPrice === 0 ? 'Free (₹0)' : formatINR(nextPrice)
+                                            }.`
+                                          );
+                                        }
+                                      }}
+                                      className="w-24 border border-[#171717]/20 bg-white px-2 py-1.5 text-right font-medium focus:border-[#702C38] focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={!isDirty}
+                                      onClick={() => {
+                                        const nextPrice = Math.round(parsedPrice);
+                                        void runAdminAction(
+                                          () =>
+                                            api
+                                              .saveAdminTemplate({ ...tpl, price: nextPrice })
+                                              .then(() => undefined),
+                                          `Price for ${tpl.name} updated to ${
+                                            nextPrice === 0 ? 'Free (₹0)' : formatINR(nextPrice)
+                                          }.`
+                                        );
+                                      }}
+                                      className="bg-[#702C38] px-2.5 py-1.5 text-[11px] font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:cursor-not-allowed disabled:bg-[#171717]/15 disabled:text-[#171717]/40"
+                                    >
+                                      Save
+                                    </button>
+                                  </div>
+                                  {tpl.price === 0 && (
+                                    <p className="mt-1 text-[10px] font-semibold text-[#702C38]">Free</p>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-xs">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void runAdminAction(
+                                        () =>
+                                          api
+                                            .saveAdminTemplate({ ...tpl, isFeatured: !tpl.isFeatured })
+                                            .then(() => undefined),
+                                        `${tpl.name} ${
+                                          tpl.isFeatured ? 'removed from homepage featured' : 'featured on homepage'
+                                        }.`
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1 border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                      tpl.isFeatured
+                                        ? 'border-[#D8B878] bg-[#FFF8E6] text-[#8F6523]'
+                                        : 'border-[#171717]/15 bg-white text-[#171717]/60 hover:border-[#171717]/40'
+                                    }`}
+                                  >
+                                    <Star
+                                      className={`h-3 w-3 ${tpl.isFeatured ? 'fill-[#D8B878] text-[#B88935]' : ''}`}
+                                    />
+                                    {tpl.isFeatured ? 'Featured' : 'Standard'}
+                                  </button>
+                                </td>
+                                <td className="px-4 py-3 text-xs">
+                                  <span
+                                    className={`font-medium ${
+                                      tpl.isActive ? 'text-[#2A5842]' : 'text-[#171717]/50'
+                                    }`}
+                                  >
+                                    {tpl.isActive ? 'Active' : 'Hidden'}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingTemplate({ ...tpl })}
+                                      className="inline-flex items-center gap-1 border border-[#702C38]/40 bg-white px-2.5 py-1 text-xs font-medium text-[#702C38] hover:border-[#702C38] hover:bg-[#702C38]/5"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void runAdminAction(
+                                          () =>
+                                            api
+                                              .saveAdminTemplate({ ...tpl, isActive: !tpl.isActive })
+                                              .then(() => undefined),
+                                          `${tpl.name} ${tpl.isActive ? 'hidden from customers' : 'activated'}.`
+                                        )
+                                      }
+                                      className="border border-[#171717]/20 bg-white px-2.5 py-1 text-xs hover:border-[#171717]"
+                                    >
+                                      {tpl.isActive ? 'Hide' : 'Show'}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p className="text-[11px] text-[#171717]/60">
+                    Price and template edits save immediately to your catalog and reflect across the Home page, Templates marketplace, and Preview checkout. Enter <strong>0</strong> to list a template as <strong>Free</strong>.
+                  </p>
+                </div>
+              );
+            })()}
 
             {tab === 'customers' && (
               <div className="overflow-x-auto border border-[#171717]/12 bg-white">
@@ -999,6 +1186,257 @@ export function AdminDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Edit Template Modal */}
+      {editingTemplate && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-template-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingTemplate(true);
+              setError('');
+              setNotice('');
+              try {
+                const cleanPrice = Math.max(
+                  0,
+                  Math.min(500000, Math.round(Number(editingTemplate.price || 0)))
+                );
+                await api.saveAdminTemplate({
+                  ...editingTemplate,
+                  price: cleanPrice,
+                });
+                setNotice(
+                  `Saved changes to ${editingTemplate.number}. ${editingTemplate.name} (${
+                    cleanPrice === 0 ? 'Free' : formatINR(cleanPrice)
+                  }).`
+                );
+                setEditingTemplate(null);
+                await loadAdmin();
+              } catch (err) {
+                setError(
+                  err instanceof Error ? err.message : 'Unable to save template changes.'
+                );
+              } finally {
+                setSavingTemplate(false);
+              }
+            }}
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto omtecho-scroll border border-[#D8B878]/70 bg-[#F8F4EC] p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#171717]/12 pb-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#702C38]">
+                  Edit Template #{editingTemplate.number}
+                </p>
+                <h2 id="edit-template-title" className="font-editorial text-3xl font-medium">
+                  {editingTemplate.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTemplate(null)}
+                aria-label="Close editor"
+                className="inline-flex h-8 w-8 items-center justify-center border border-[#171717]/20 bg-white text-[#171717] hover:border-[#171717]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-[#171717]">
+                    Template Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={editingTemplate.name}
+                    onChange={(e) =>
+                      setEditingTemplate({ ...editingTemplate, name: e.target.value })
+                    }
+                    className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#171717]">
+                    Tamil Name
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={editingTemplate.tamilName}
+                    onChange={(e) =>
+                      setEditingTemplate({ ...editingTemplate, tamilName: e.target.value })
+                    }
+                    className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block font-semibold text-[#171717]">
+                    Category
+                  </label>
+                  <select
+                    value={editingTemplate.category}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        category: e.target.value as TemplateCategory,
+                      })
+                    }
+                    className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                  >
+                    {TEMPLATE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#171717]">
+                    Tier
+                  </label>
+                  <select
+                    value={editingTemplate.tier}
+                    onChange={(e) =>
+                      setEditingTemplate({
+                        ...editingTemplate,
+                        tier: e.target.value as PackageTierId,
+                      })
+                    }
+                    className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm capitalize focus:border-[#702C38] focus:outline-none"
+                  >
+                    <option value="basic">Basic</option>
+                    <option value="premium">Premium</option>
+                    <option value="luxury">Luxury</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold text-[#171717]">
+                  Price (INR ₹) — set 0 for Free
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  max={500000}
+                  step={1}
+                  value={editingTemplate.price}
+                  onChange={(e) =>
+                    setEditingTemplate({
+                      ...editingTemplate,
+                      price: e.target.value === '' ? 0 : Number(e.target.value),
+                    })
+                  }
+                  className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm tabular-nums focus:border-[#702C38] focus:outline-none"
+                />
+                {isFreeTemplateSlug(editingTemplate.slug) && editingTemplate.price > 0 && (
+                  <p className="mt-1 text-[11px] text-[#8F6523]">
+                    Note: Templates 01–05 are currently marked free-to-publish in Firestore security rules, so customers see {formatINR(editingTemplate.price)} but can still publish without payment until rules are updated.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold text-[#171717]">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={editingTemplate.description}
+                  onChange={(e) =>
+                    setEditingTemplate({ ...editingTemplate, description: e.target.value })
+                  }
+                  className="w-full border border-[#171717]/20 bg-white px-3 py-2 text-sm focus:border-[#702C38] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="flex cursor-pointer items-center gap-2 border border-[#171717]/15 bg-white px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={editingTemplate.isActive}
+                    onChange={(e) =>
+                      setEditingTemplate({ ...editingTemplate, isActive: e.target.checked })
+                    }
+                    className="h-3.5 w-3.5 accent-[#702C38]"
+                  />
+                  <span className="font-medium">Active (visible to customers)</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 border border-[#171717]/15 bg-white px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={editingTemplate.isFeatured}
+                    onChange={(e) =>
+                      setEditingTemplate({ ...editingTemplate, isFeatured: e.target.checked })
+                    }
+                    className="h-3.5 w-3.5 accent-[#702C38]"
+                  />
+                  <span className="font-medium">Featured on Home page</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#171717]/12 pt-4">
+              <button
+                type="button"
+                disabled={savingTemplate}
+                onClick={async () => {
+                  setSavingTemplate(true);
+                  setError('');
+                  setNotice('');
+                  try {
+                    await api.deleteAdminTemplate(editingTemplate.id);
+                    setNotice(`Reset ${editingTemplate.name} to default catalog values.`);
+                    setEditingTemplate(null);
+                    await loadAdmin();
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : 'Unable to reset template.'
+                    );
+                  } finally {
+                    setSavingTemplate(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 border border-[#171717]/20 bg-white px-3 py-2 text-xs font-medium text-[#171717]/80 hover:border-[#702C38] hover:text-[#702C38] disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset Default
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingTemplate(null)}
+                  className="border border-[#171717]/20 bg-white px-4 py-2 text-xs font-medium text-[#171717]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingTemplate}
+                  className="bg-[#702C38] px-5 py-2 text-xs font-semibold text-[#F8F4EC] hover:bg-[#521E28] disabled:opacity-50"
+                >
+                  {savingTemplate ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

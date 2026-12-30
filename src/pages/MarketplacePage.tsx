@@ -4,7 +4,7 @@ import { Loader2, Search, Sparkles } from 'lucide-react';
 import { Footer } from '../components/Footer.tsx';
 import { Navbar } from '../components/Navbar.tsx';
 import { TemplatePhoneCard } from '../components/TemplatePhoneCard.tsx';
-import { TEMPLATES_SEED, isFreeTemplateSlug } from '../config/templates.ts';
+import { TEMPLATES_SEED } from '../config/templates.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../services/api.ts';
 import type { TemplateCategory, TemplateConfig } from '../types/index.ts';
@@ -82,12 +82,13 @@ export function MarketplacePage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return templates
+      .filter((t) => t.isActive !== false)
       .filter((t) => (category === 'All' ? true : t.category === category))
       .filter((t) => {
-        if (priceFilter === 'free') return isFreeTemplateSlug(t.slug);
-        if (priceFilter === 'under800') return !isFreeTemplateSlug(t.slug) && t.price < 800;
-        if (priceFilter === '800to1100') return !isFreeTemplateSlug(t.slug) && t.price >= 800 && t.price <= 1100;
-        if (priceFilter === 'above1100') return !isFreeTemplateSlug(t.slug) && t.price > 1100;
+        if (priceFilter === 'free') return t.price <= 0;
+        if (priceFilter === 'under800') return t.price > 0 && t.price < 800;
+        if (priceFilter === '800to1100') return t.price >= 800 && t.price <= 1100;
+        if (priceFilter === 'above1100') return t.price > 1100;
         return true;
       })
       .filter((t) => {
@@ -102,8 +103,8 @@ export function MarketplacePage() {
       })
       .sort((a, b) => {
         if (sortBy === 'freeFirst') {
-          const af = isFreeTemplateSlug(a.slug) ? 0 : 1;
-          const bf = isFreeTemplateSlug(b.slug) ? 0 : 1;
+          const af = a.price <= 0 ? 0 : 1;
+          const bf = b.price <= 0 ? 0 : 1;
           if (af !== bf) return af - bf;
         }
         if (sortBy === 'priceAsc') return a.price - b.price;
@@ -285,7 +286,7 @@ export function MarketplacePage() {
                             {template.number}. {template.name}
                           </p>
                           <span className="shrink-0 tabular-nums text-xs font-semibold text-[#702C38]">
-                            {isFreeTemplateSlug(template.slug) ? 'Free' : formatINR(template.price)}
+                            {template.price <= 0 ? 'Free' : formatINR(template.price)}
                           </span>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-[#171717]/70">{reason}</p>

@@ -648,15 +648,44 @@ export async function listFirebaseTemplatesMerged(): Promise<TemplateConfig[]> {
     snap.forEach((d) => {
       const data = d.data();
       overrides.set(d.id, {
-        name: String(data.name || ''),
-        price: Number(data.price || 0),
-        isActive: Boolean(data.isActive),
-        isFeatured: Boolean(data.isFeatured),
+        name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : undefined,
+        tamilName:
+          typeof data.tamilName === 'string' && data.tamilName.trim()
+            ? data.tamilName.trim()
+            : undefined,
+        category:
+          typeof data.category === 'string' && data.category.trim()
+            ? (data.category.trim() as TemplateConfig['category'])
+            : undefined,
+        tier:
+          typeof data.tier === 'string' &&
+          ['basic', 'premium', 'luxury', 'custom'].includes(data.tier)
+            ? (data.tier as PackageTierId)
+            : undefined,
+        description:
+          typeof data.description === 'string' ? data.description.trim() : undefined,
+        price:
+          typeof data.price === 'number' && Number.isFinite(data.price)
+            ? Math.max(0, Math.min(500000, Math.round(data.price)))
+            : undefined,
+        isActive: typeof data.isActive === 'boolean' ? data.isActive : undefined,
+        isFeatured: typeof data.isFeatured === 'boolean' ? data.isFeatured : undefined,
       });
     });
     return TEMPLATES_SEED.map((tpl) => {
       const ov = overrides.get(tpl.id);
-      return ov ? { ...tpl, ...ov, name: ov.name || tpl.name } : tpl;
+      if (!ov) return tpl;
+      return {
+        ...tpl,
+        name: ov.name || tpl.name,
+        tamilName: ov.tamilName || tpl.tamilName,
+        category: ov.category || tpl.category,
+        tier: ov.tier || tpl.tier,
+        description: ov.description !== undefined && ov.description.length > 0 ? ov.description : tpl.description,
+        price: ov.price !== undefined ? ov.price : tpl.price,
+        isActive: ov.isActive !== undefined ? ov.isActive : tpl.isActive,
+        isFeatured: ov.isFeatured !== undefined ? ov.isFeatured : tpl.isFeatured,
+      };
     });
   } catch {
     return TEMPLATES_SEED;
@@ -674,6 +703,13 @@ export async function saveFirebaseTemplateOverride(
     id: base.id,
     slug: base.slug,
     name: clampString(template.name ?? base.name, 120) || base.name,
+    tamilName: clampString(template.tamilName ?? base.tamilName, 120) || base.tamilName,
+    category: (clampString(template.category ?? base.category, 60) || base.category) as TemplateConfig['category'],
+    tier:
+      template.tier && ['basic', 'premium', 'luxury', 'custom'].includes(template.tier)
+        ? template.tier
+        : base.tier,
+    description: clampString(template.description ?? base.description, 500),
     price: Math.max(0, Math.min(500000, Math.round(Number(template.price ?? base.price)))),
     isActive: template.isActive ?? base.isActive,
     isFeatured: template.isFeatured ?? base.isFeatured,
@@ -683,6 +719,10 @@ export async function saveFirebaseTemplateOverride(
       id: merged.id,
       slug: merged.slug,
       name: merged.name,
+      tamilName: merged.tamilName,
+      category: merged.category,
+      tier: merged.tier,
+      description: merged.description,
       price: merged.price,
       isActive: merged.isActive,
       isFeatured: merged.isFeatured,
